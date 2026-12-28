@@ -31,6 +31,7 @@ def hph_env(tmp_path, monkeypatch):
     (tmp_path / "home").mkdir()
     monkeypatch.setenv("HPH_HOME", str(tmp_path / "hph-home"))
     monkeypatch.setenv("HPH_NO_DAEMON", "1")
+    monkeypatch.setenv("DTH_NO_DAEMON", "1")                         # a real dth in this environment would leave its own behind
     monkeypatch.setenv("DTH_BIN", str(tmp_path / "no-such-dth"))      # dth is absent unless a test installs a stand-in
     for name in ("dth", "data_harness"):                              # also when `make install` has put the real package into this environment
         monkeypatch.setitem(sys.modules, name, None)
