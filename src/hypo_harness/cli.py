@@ -15,7 +15,7 @@ import sys
 from . import __version__, config, daemon
 
 EPILOG = """\
-hph doctor | status                          is everything in place? database, vector engine, embedding model, daemon, dth
+hph doctor | status                          is everything in place? database, vector engine, embedding model, daemon, dth; doctor also `import dth` in a study, Tectonic
 hph search "<english query>" [--limit N] [--domain D] [--status S] [--json]    semantic + keyword search (English only: translate first)
 hph list [--status S] [--domain D] [--json]  hypotheses            hph show ID [--json]   one hypothesis in full
 hph audit                                    research integrity audit of researches/*
@@ -176,6 +176,15 @@ def cmd_status(a) -> int:
     return 0
 
 
+def _get_tectonic() -> str:
+    """The command of the page of Tectonic that installs it, for the person to run."""
+    import shutil
+
+    if shutil.which("brew"):
+        return "brew install tectonic"
+    return "mkdir -p ~/.local/bin && cd ~/.local/bin && curl --proto '=https' --tlsv1.2 -fsSL https://drop-sh.fullyjustified.net | sh"
+
+
 def cmd_doctor(a) -> int:
     from . import api
 
@@ -199,6 +208,15 @@ def cmd_doctor(a) -> int:
     check("daemon", dm["running"] or bool(dm.get("disabled")), "running" if dm["running"] else ("disabled" if dm.get("disabled") else "not running: starts after the first read command"), blocking=False)
     check("dth command", bool(dh["available"]), str(dh["command"] or "python package" if dh["available"] else "install dth: https://github.com/lazyquant-org/dth"), blocking=False)
     check("dth lake", bool(dh["lake"]), dh["home"], blocking=False)
+    s = info["study"]
+    if s["error"]:
+        study = f"{s['error']} in {s['python']}: run `{s['repair']}`"
+    elif s["same"] is False:
+        study = f"version {s['version']}, not the code of the dth command ({s['command_version']}): run `{s['repair']}`"
+    else:
+        study = f"version {s['version'] or 'unknown'} in {s['python']}"
+    check("import dth in a study", not s["error"] and s["same"] is not False, study, blocking=False)
+    check("tectonic", bool(info["tectonic"]), info["tectonic"] or f"not found, and it builds the paper of a study: run `{_get_tectonic()}`", blocking=False)
     if a.json:
         _json({"ok": all(c["ok"] or not c["blocking"] for c in checks), "checks": checks})
     else:

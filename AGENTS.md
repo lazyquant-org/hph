@@ -26,7 +26,7 @@ The repository is <https://github.com/lazyquant-org/hph>, and it is **public**.
 | [`hph-data-explore-pit-builder`](skills/hph-data-explore-pit-builder/SKILL.md) | build point-in-time event features |
 | [`hph-polars-fast-data`](skills/hph-polars-fast-data/SKILL.md) | write Polars: as-of joins, rolling windows |
 | [`hph-hypothesis-testing-stats`](skills/hph-hypothesis-testing-stats/SKILL.md) | choose and compute a metric or a test |
-| [`hph-ml-dl-rl-modeling`](skills/hph-ml-dl-rl-modeling/SKILL.md) | train a model (`uv sync --extra research` for torch) |
+| [`hph-ml-dl-rl-modeling`](skills/hph-ml-dl-rl-modeling/SKILL.md) | train a model (`uv sync --inexact --extra research` for torch) |
 | [`hph-world-data-taxonomy-modeling`](skills/hph-world-data-taxonomy-modeling/SKILL.md) | model macro series, sectors, factors, credit, valuation |
 | [`hph-global-macro-cross-asset`](skills/hph-global-macro-cross-asset/SKILL.md) | model yield curves, FX and commodity shocks across borders |
 | [`hph-global-equity-factor-modeling`](skills/hph-global-equity-factor-modeling/SKILL.md) | build equity factors in several regions |
@@ -66,7 +66,9 @@ Studies to copy the structure from (they were computed on the older data layout,
 ## 4. Commands
 
 ```bash
-make install     # environment, `hph` command, skills, the 22 studies in the database (INSTALL.md)
+make install     # environment, `hph` command, skills, the 22 studies in the database, dth for the studies (INSTALL.md)
+make dth         # `import dth` in a study: after an upgrade of dth or a plain `uv sync`
+uv run --no-sync python researches/<folder>/code/run_pipeline.py      # runs a study; never a bare `python`
 make up          # dashboard in Docker on http://localhost:9877;  make down;  make up-traefik | down-traefik
 make test        # pytest        make audit        make db-import | db-migrate | db-export
 

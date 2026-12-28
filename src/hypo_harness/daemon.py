@@ -34,7 +34,7 @@ DEFAULT_IDLE_SECS = 1800
 SPAWN_BACKOFF_SECS = 30        # after starting a daemon, do not start another for this long (it may still be warming up, or may have failed)
 MAX_LINE = 8 * 1024 * 1024
 ENV_PREFIXES = ("HPH_", "DATABASE_", "SQLITE_", "POSTGRES_", "HYPOQ_", "DTH_", "DH_", "NEXT_PUBLIC_D", "PG", "LC_")
-ENV_NAMES = ("PATH", "HOME", "COLUMNS", "LINES", "NO_COLOR", "FORCE_COLOR", "TERM", "TZ", "LANG")
+ENV_NAMES = ("PATH", "HOME", "COLUMNS", "LINES", "NO_COLOR", "FORCE_COLOR", "TERM", "TZ", "LANG", "TECTONIC_BIN")
 
 _ACTIVE: "Server | None" = None
 

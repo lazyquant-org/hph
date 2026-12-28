@@ -10,7 +10,7 @@ description: Execute the end-to-end hypo-harness research cycle - idea, plan, co
  2. DEDUP       Translate to an English query, then `hph search "<english query>"` (skill hph-search). Duplicate? Refine the angle.
  3. PLAN        Pick tables with `hph datasets` / `dth find`; fix the test, the multiple-testing correction and the decision rule BEFORE looking at results.
  4. CODE        researches/<id>/code/run_pipeline.py is the only place numbers are produced.
- 5. EXPERIMENT  Polars / statsmodels / scikit-learn (core); PyTorch and Stable-Baselines3 need `uv sync --extra research`.
+ 5. EXPERIMENT  Polars / statsmodels / scikit-learn (core); PyTorch and Stable-Baselines3 need `uv sync --inexact --extra research`.
  6. ANALYSE     Placebo / bootstrap robustness, HAC errors, benchmarks, PNG figures.
  7. RESULTS     Every number in main.tex comes from the results dict.  CONCLUSION: the decision is computed from the pre-specified test.
  8. DB SYNC     `hypo_harness.pipeline.finalize(...)` writes the JSON, the raw record, the paper, main.pdf and registers the hypothesis idempotently.
@@ -30,11 +30,13 @@ Status vocabulary: `ACCEPTED` = H1 supported by the pre-registered test, `REJECT
 hph search "order flow imbalance and next-day returns"       # 2. dedup
 hph datasets --domain flows                                  # 3. what exists;  dth describe <table>  for columns and caveats
 mkdir -p researches/res_NNN_<slug>/{code,figures,results}    # 4. scaffold; copy a reference pipeline (see AGENTS.md)
-python researches/res_NNN_<slug>/code/run_pipeline.py        # 5-8. computes, writes the paper and registers the study
+uv run --no-sync python researches/res_NNN_<slug>/code/run_pipeline.py      # 5-8. in the checkout: computes, writes the paper, registers the study
 hph audit                                                    # must PASS for your folder
 hph list                                                     # shows your hypothesis with its computed status
 hph recheck <id> --every 7d                                  # when the person wants it checked again (skill hph-recheck)
 ```
+Run a study with exactly that command: a bare `python` has no hph and no dth. `No module named 'dth'`: run `make dth` in the checkout (a plain `uv sync` removes dth). The first paper on a new computer takes minutes, because Tectonic loads its files once: wait for it.
+
 Finish `run_pipeline.py` with one call (idempotent):
 ```python
 from hypo_harness.pipeline import finalize

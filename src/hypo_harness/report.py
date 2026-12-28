@@ -5,11 +5,12 @@ Every number in a manuscript must be formatted from a computed result dictionary
 """
 
 import os
-import shutil
 import subprocess
 from typing import Dict, Optional
 
-TECTONIC = os.environ.get("TECTONIC_BIN") or shutil.which("tectonic") or "tectonic"
+from . import config
+
+TECTONIC = config.tectonic() or "tectonic"
 
 _PREAMBLE = r"""\documentclass{article}
 \usepackage[utf8]{inputenc}

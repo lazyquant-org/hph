@@ -29,4 +29,4 @@ hph dataset preview equity_ohlcv_1d --market us --limit 5
 
 ## Missing or wrong data
 Do not download or hand-build it here. Ask dth: `dth update <dataset>` refreshes, the `dth` skill (`references/ingest-and-extract.md`) adds a source, `dth validate <table>` explains quality problems.
-If the lake is not installed: `dth doctor`, then `dth install` in the dth checkout. `hph doctor` reports whether `dth` and the lake are reachable.
+If the lake is not installed: `dth doctor`, then `dth install` in the dth checkout. `hph doctor` reports whether `dth` and the lake are reachable, and whether a study can `import dth`.

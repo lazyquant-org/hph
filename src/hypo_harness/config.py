@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import quote, unquote, urlsplit
@@ -72,17 +73,33 @@ def repo_root(env=None) -> Path:
     return here
 
 
+def holds_lake(folder: Path) -> bool:
+    """Is there a data lake in this folder? An empty one, or one with only a cache or a daemon socket, is none. The same rule as `dth.paths.holds_lake`."""
+    try:
+        with os.scandir(folder / "data") as entries:
+            return any(not e.name.startswith(".") for e in entries)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:                                          # there, but not readable
+        return True
+
+
 def dth_home(env=None) -> Path:
-    """The folder of the data lake: DTH_HOME (older: DH_HOME), else the older default place when it is there, else the new one."""
+    """The folder of the data lake, chosen as dth chooses it: DTH_HOME (older: DH_HOME), else the older default place when it holds a lake, else the new one."""
     raw = _env("DTH_HOME", env) or _env("DH_HOME", env)
     if raw:
         return Path(raw).expanduser()
     older = Path.home() / ".cache" / "equitysi-dh"
-    return older if older.is_dir() else Path.home() / ".lazyquant" / "dth"
+    return older if holds_lake(older) else Path.home() / ".lazyquant" / "dth"
 
 
 def pipeline_python(env=None) -> str:
     return _env("HPH_PYTHON", env)
+
+
+def tectonic(env=None) -> str | None:
+    """The program that builds the papers: TECTONIC_BIN, else `tectonic` on PATH. None when there is none."""
+    return shutil.which(_env("TECTONIC_BIN", env) or "tectonic")
 
 
 def scratch_database(env=None) -> bool:

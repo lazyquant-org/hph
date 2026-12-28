@@ -61,7 +61,7 @@ IDEA -> DEDUP (`hph search "<english query>"`; translate any non-English topic i
    the Python package `dth`, so that `hph recheck` can test the study again on newer data. Never download or copy raw data into this repository, never use synthetic rows.
 6. Folder layout: `code/run_pipeline.py`, `results/empirical_results.json`, `figures/`, `main.tex`, `main.pdf`, `references.bib`.
 7. The pipeline must be re-runnable end-to-end and idempotent (`finalize` uses `upsert_hypothesis`), and must find its folder from its own `__file__`:
-   `hph recheck` runs it in a copy.
+   `hph recheck` runs it in a copy. Run it in the checkout with `uv run --no-sync python researches/<folder>/code/run_pipeline.py`, never with a bare `python`.
 
 ## Available tables of dth ({n_datasets})
 {datasets}

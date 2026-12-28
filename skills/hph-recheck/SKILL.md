@@ -27,7 +27,7 @@ Add `--json` for the full answer. hph has no scheduler: a day that has come is t
 | `tested` | a new result is saved | report as above |
 | `no_newer_data` | code, sources and versions are those of the last result; nothing ran | say so; `--update` asks dth for new days, `--force` runs it anyway |
 | `source_missing` | a table or file is not there; nothing ran | name it. The 22 studies in git always answer this: they read files that are no longer in the repository. Do not put a table of dth in their place: that is another study |
-| `failed` | the run failed and is saved as failed; the earlier result still counts | give the reason. Fix the pipeline only for a fault in the code, never to change the decision |
+| `failed` | the run failed and is saved as failed; the earlier result still counts | give the reason. `No module named 'dth'`: run `make dth` in the checkout, then the recheck again. Fix the pipeline only for a fault in the code, never to change the decision |
 | `busy` | the same hypothesis is being tested right now | wait; do not start it again |
 
 ## An example

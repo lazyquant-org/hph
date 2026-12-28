@@ -23,20 +23,20 @@ dth                              hypo-harness (hph)
 
 ```bash
 git clone https://github.com/lazyquant-org/hph.git && cd hph
-make install          # uv sync, the `hph` command (uv tool), skills in every detected agent harness, database import of the 22 studies
-hph doctor            # database, vector engine, embedding model, daemon, dth
+make install          # uv sync, the `hph` command (uv tool), skills in every detected agent harness, database import of the 22 studies, dth for your studies
+hph doctor            # database, vector engine, embedding model, daemon, dth, Tectonic: what is missing, and the command that repairs it
 hph search "gold safe haven during large US equity market declines"
 hph list --status ACCEPTED
 hph audit             # integrity audit of researches/*
 hph web               # dashboard on http://localhost:9877
 ```
-Data comes from [dth](https://github.com/lazyquant-org/dth): install it as its own page says. Without it everything but `hph datasets` and re-running pipelines still works.
+Data comes from [dth](https://github.com/lazyquant-org/dth): install it first, as its own page says. `make install` then puts its package into the environment that runs a study, so that `import dth` works there ([`INSTALL.md`](INSTALL.md#dth-in-your-studies)). Without a lake everything but `hph datasets` and running pipelines still works.
 
 ## Commands
 
 | command | what it does |
 |---|---|
-| `hph doctor` / `hph status [--json]` | checks: database backend, vector engine, embedding model, daemon, dth |
+| `hph doctor` / `hph status [--json]` | checks: database backend, vector engine, embedding model, daemon, dth; `doctor` also whether a study can `import dth`, and Tectonic |
 | `hph search "<english query>" [--limit N] [--domain D] [--status S] [--json]` | English-only semantic + keyword search of past hypotheses |
 | `hph list [--status S] [--domain D] [--json]` / `hph show ID [--json]` | hypotheses |
 | `hph recheck ID [--update] [--force]` | the same test again on the data of today, saved beside the earlier results; `--update` lets dth load new days first |
@@ -127,10 +127,10 @@ mkdir -p researches/res_NNN_<slug>/{code,figures,results}
 # copy a reference study (res_003 ML, res_004 DL, res_005 RL, res_006/res_007 event study, res_008/res_010/res_012 predictive regression, res_009/res_011 strategy tests),
 # copy the metrics you need from skills/hph-hypothesis-testing-stats/scripts/quant_metrics.py, load data through dth,
 # change the data, the test and the decision rule. Do not edit src/hypo_harness/, scripts/ or web/. Then:
-python researches/res_NNN_<slug>/code/run_pipeline.py
+uv run --no-sync python researches/res_NNN_<slug>/code/run_pipeline.py
 hph audit
 ```
-`finalize(...)` (from `hypo_harness.pipeline`) writes `results/empirical_results.json`, `main.tex`, `references.bib`, compiles `main.pdf` with Tectonic, writes the raw record `results/hypothesis_record.json` and registers the hypothesis and experiment idempotently. The deep-learning and reinforcement-learning studies need `uv sync --extra research` (PyTorch, Gymnasium, Stable-Baselines3).
+`finalize(...)` (from `hypo_harness.pipeline`) writes `results/empirical_results.json`, `main.tex`, `references.bib`, compiles `main.pdf` with Tectonic, writes the raw record `results/hypothesis_record.json` and registers the hypothesis and experiment idempotently. The deep-learning and reinforcement-learning studies need `uv sync --inexact --extra research` (PyTorch, Gymnasium, Stable-Baselines3).
 
 ## Layout
 

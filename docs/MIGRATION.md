@@ -12,7 +12,9 @@ On the first command it gets two new tables; before that a copy is saved beside 
 | `POSTGRES_USER` and `POSTGRES_DB` default to `hph` | they default to `lazyquant`. **If you left them unset** with PostgreSQL, set `POSTGRES_USER=hph` and `POSTGRES_DB=hph` in `.env` to keep using your database; `hph` says so when it cannot log in or finds an empty database |
 | PostgreSQL tables in the schema `public` | a new database gets the schema `hph`. Existing tables in `public` are used there |
 | `status` of the API: `data_harness`, `dh_url` | `dth`, `dth_url`; the older keys are still answered |
-| Docker: state in `/var/lib/hph/state`, lake in `/var/lib/hph/dh` | the container sees `~/.cache/equitysi-hph` and the database folder at the same places below its home, and the lake in `/var/lib/hph/dth`. `make up` does this for you |
+| Docker: state in `/var/lib/hph/state`, lake in `/var/lib/hph/dh` | the container sees `~/.cache/equitysi-hph` and the database folder at the same places below its home, and the lake in `/var/lib/hph/.lazyquant/dth`. `make up` does this for you |
+| Python 3.10 | Python 3.11 or 3.12, as dth asks for; `make install` makes the new environment |
+| `python .../run_pipeline.py`, with dth put into the environment by hand | `make install` puts dth there, and `uv run --no-sync python .../run_pipeline.py` runs a study ([`INSTALL.md`](../INSTALL.md#dth-in-your-studies)) |
 | the research skills in `.agents/skills/` | in `skills/`, with the prefix `hph-`; run `hph install` to get them into your agent. `.agents/skills/` is for developing hph |
 | new studies show up in `git status` | `researches/res_*` is git-ignored, so your own studies stay on your computer |
 
@@ -27,7 +29,7 @@ On the first command it gets two new tables; before that a copy is saved beside 
 | `make db-import / db-migrate / db-export` | the same targets, now `hph db-import / db-migrate / db-export` |
 | `hypoq.db` (SQLite file or `DATABASE_URL`) | `DATABASE_BACKEND` + `DATABASE_DSN` / `SQLITE_PATH` / `POSTGRES_*` ([`CONFIGURATION.md`](CONFIGURATION.md)); `HYPOQ_DB` and `DATABASE_URL` are still read |
 | sentence-transformers `all-MiniLM-L6-v2` (+ optional Gemini) | fastembed `BAAI/bge-small-en-v1.5`, English only, no network calls other than the one-time model download. Run `hph db-migrate` once on an old database |
-| `torch`, `gymnasium`, `stable-baselines3` in the core install | `uv sync --extra research` |
+| `torch`, `gymnasium`, `stable-baselines3` in the core install | `uv sync --inexact --extra research` |
 | `data/` (70 Parquet files) and the ingestion scripts (`download_all`, `ingest_*`, `build_*`, `verify_datasets`, ...) | removed: all data comes from dth |
 | `HYPOQ_AGENT_CMD_<NAME>` | `HPH_AGENT_CMD_<NAME>` (the old name still works) |
 | skills `hypoq-loop`, `dedup-hypothesis-search` | `hph-loop`, `hph-search` (+ `hph-manager`) |

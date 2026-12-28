@@ -41,7 +41,7 @@ ENV PATH=/opt/hph/bin:$PATH \
     HPH_PORT=9877 \
     PORT=9877 \
     HOSTNAME=0.0.0.0
-RUN useradd --no-create-home --home-dir /var/lib/hph --uid 1000 hph && mkdir -p /app /var/lib/hph/dth && install -d -m 0700 /var/lib/hph/.cache/equitysi-hph /var/lib/hph/.lazyquant/db \
+RUN useradd --no-create-home --home-dir /var/lib/hph --uid 1000 hph && mkdir -p /app /var/lib/hph/.lazyquant/dth /var/lib/hph/.cache/equitysi-dh && install -d -m 0700 /var/lib/hph/.cache/equitysi-hph /var/lib/hph/.lazyquant/db \
     && chown -R hph:hph /app /var/lib/hph
 WORKDIR /app
 COPY --from=web --chown=hph:hph /app/web/.next/standalone ./web
