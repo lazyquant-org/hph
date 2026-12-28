@@ -1,7 +1,7 @@
 """`hph web`: the dashboard in one command.
 
-    hph web                      dashboard on HPH_HOST:HPH_PORT (defaults 0.0.0.0:9877)
-    HPH_PORT=9000 HPH_HOST=127.0.0.1 hph web
+    hph web                      dashboard on HPH_HOST:HPH_PORT (defaults 127.0.0.1:9877: this computer only)
+    HPH_PORT=9000 HPH_HOST=0.0.0.0 hph web      open to the network, no login (docs/CONFIGURATION.md)
     hph web --dev                Next.js dev server with hot reload (source checkout)
 
 The dashboard is a Node process. Every one of its API routes runs `hph api <endpoint>` (the same CLI, through the warm daemon when there is one) and
@@ -11,6 +11,7 @@ installed and built on first use. Standard library only.
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import shutil
 import signal
@@ -64,6 +65,14 @@ def _in_use(port: int) -> bool:
         return sock.connect_ex(("127.0.0.1", port)) == 0
 
 
+def _is_local(host: str) -> bool:
+    """Does a server on this name or address answer this computer only?"""
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host.lower() == "localhost"
+
+
 def hph_command() -> str:
     """The `hph` the dashboard runs for its API routes: this very installation."""
     exe = Path(sys.argv[0]).resolve() if sys.argv and sys.argv[0].endswith("hph") else None
@@ -80,7 +89,7 @@ def run(host: str | None, port: int | None, dev: bool = False, log=lambda m: pri
     env = {**os.environ, "HPH_BIN": hph_command(), "PORT": str(port), "HOSTNAME": host, "NODE_ENV": "development" if dev else "production"}
     child = subprocess.Popen(cmd, cwd=cwd, env=env)
     shown = "localhost" if host in ("0.0.0.0", "::", "") else host
-    log(f"hph web: dashboard on http://{shown}:{port}" + ("  (listening on all interfaces, no login: keep it on a trusted network)" if host in ("0.0.0.0", "::") else "")
+    log(f"hph web: dashboard on http://{shown}:{port}" + ("" if _is_local(host) else "  (open to the network, no login: keep it on a trusted one)")
         + "   Ctrl+C to stop")
     for sig in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, lambda *_: child.terminate())

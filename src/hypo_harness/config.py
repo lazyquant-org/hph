@@ -13,7 +13,8 @@ Settings of hph alone:
     HPH_PYTHON            the Python that `hph recheck` runs a pipeline with (default: the one the study was saved with)
     HPH_HOME              state directory (default ~/.cache/equitysi-hph): model cache, daemon socket; when it is set, the database is in it too
     HPH_EMBEDDING_MODEL   fastembed model (default BAAI/bge-small-en-v1.5)
-    HPH_NO_DAEMON / HPH_DAEMON_IDLE_SECS / HPH_HOST / HPH_PORT
+    HPH_NO_DAEMON / HPH_DAEMON_IDLE_SECS
+    HPH_HOST / HPH_PORT   where the dashboard listens (default 127.0.0.1:9877, this computer only; HPH_HOST=0.0.0.0 opens it to the network, without a login)
     DTH_BIN / DTH_HOME / NEXT_PUBLIC_DTH_URL    where dth is; the older DH_BIN / DH_HOME / NEXT_PUBLIC_DH_URL are read when these are not set
 """
 
@@ -28,7 +29,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 DEFAULT_EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
 DEFAULT_DTH_URL = "http://dth.equitysi.local"
-DEFAULT_HOST, DEFAULT_PORT = "0.0.0.0", 9877
+DEFAULT_HOST, DEFAULT_PORT = "127.0.0.1", 9877
 SQLITE_BACKEND, POSTGRES_BACKEND = "sqlite", "postgres"
 DB_FILE = "hph.db"
 DEFAULT_POSTGRES_NAME = "lazyquant"        # user and database (DB-3)

@@ -17,7 +17,7 @@ help:
 	@echo "hypo-harness (hph)"
 	@echo "  make install       uv sync, the 'hph' command, skills in every detected agent harness, database import of the 22 studies, dth for your studies"
 	@echo "  make dth           put the package dth into the environment of the studies (again after an upgrade of dth, or after a plain uv sync)"
-	@echo "  make up            dashboard in Docker on http://localhost:$${HPH_PORT:-9877} (SQLite)"
+	@echo "  make up            dashboard in Docker on http://localhost:$${HPH_PORT:-9877} (SQLite), for this computer only; HPH_HOST=0.0.0.0 opens it to the network, no login"
 	@echo "  make down          stop it"
 	@echo "  make up-traefik    dashboard behind Traefik: http://$${HPH_TRAEFIK_HOST:-hph.equitysi.local}"
 	@echo "  make down-traefik  stop it"

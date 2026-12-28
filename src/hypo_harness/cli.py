@@ -26,7 +26,7 @@ hph db-import | db-migrate [--force] | db-export    load records into the databa
 hph run --agents claude,codex --topic "..." [--execute]    launch the agent CLIs on a protocol prompt
 hph datasets [--domain D] [--json]           tables of dth                     hph dataset preview TABLE [--market M] [--limit N] [--json]
 hph reports [--json]                         compiled research PDFs            hph api ENDPOINT ['{"k":"v"}']   the JSON API the dashboard uses
-hph web [--host H] [--port P]                dashboard + API (default 0.0.0.0:9877)
+hph web [--host H] [--port P]                dashboard + API (default 127.0.0.1:9877, this computer only; HPH_HOST=0.0.0.0 opens it, no login)
 hph daemon start|stop|status|run             warm local daemon (auto-starts after the first read command; HPH_NO_DAEMON=1 turns it off)
 hph install | uninstall                      the skills in every agent harness
 """

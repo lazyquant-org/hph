@@ -2,6 +2,7 @@
 # one in ~/.cache/equitysi-hph. The container sees both folders at the same places below its home, so it chooses the same file as `hph` on the host does.
 # Optional PostgreSQL + pgvector:  docker compose --profile postgres up -d postgres
 #   then set DATABASE_BACKEND=postgres and POSTGRES_HOST=postgres in .env
+# The dashboard is on http://localhost:9877, for this computer only. HPH_HOST=0.0.0.0 opens it to the network: there is no login (docs/DEPLOY_TRAEFIK.md)
 # Behind Traefik: add  -f compose.traefik.yaml  (see docs/DEPLOY_TRAEFIK.md)
 services:
   hph-web:
@@ -14,7 +15,7 @@ services:
     container_name: hph-web
     restart: unless-stopped
     ports:
-      - "${HPH_PORT:-9877}:${HPH_PORT:-9877}"
+      - "${HPH_HOST:-127.0.0.1}:${HPH_PORT:-9877}:${HPH_PORT:-9877}"        # inside the container the server listens on every address (Dockerfile)
     environment:
       NODE_ENV: production
       PORT: ${HPH_PORT:-9877}

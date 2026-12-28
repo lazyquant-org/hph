@@ -108,13 +108,42 @@ def test_daemon_and_web_settings(monkeypatch):
     assert config.daemon_idle_secs() == 42
     monkeypatch.setenv("HPH_DAEMON_IDLE_SECS", "nonsense")
     assert config.daemon_idle_secs() == 1800
-    assert config.web_settings() == ("0.0.0.0", 9877)
+    assert config.web_settings() == ("127.0.0.1", 9877)
     monkeypatch.setenv("HPH_PORT", "9000")
-    monkeypatch.setenv("HPH_HOST", "127.0.0.1")
+    monkeypatch.setenv("HPH_HOST", "0.0.0.0")
+    assert config.web_settings() == ("0.0.0.0", 9000)
+    monkeypatch.setenv("HPH_HOST", " ")                                           # empty counts as not set
     assert config.web_settings() == ("127.0.0.1", 9000)
     monkeypatch.setenv("HPH_PORT", "70000")
     with pytest.raises(config.ConfigError):
         config.web_settings()
+
+
+def _listens_on(monkeypatch, *argv):
+    """The address that `hph web <argv>` gives to the server, and what it prints. No server is started."""
+    from hypo_harness import cli, webstack
+
+    seen, printed = [], []
+    monkeypatch.setattr(webstack, "_node_command", lambda host, port, dev, log: (seen.append(host) or ["true"], "."))
+    monkeypatch.setattr(webstack, "_in_use", lambda port: False)
+    monkeypatch.setattr(webstack.shutil, "which", lambda name: name)
+    monkeypatch.setattr(webstack.signal, "signal", lambda *a: None)
+    monkeypatch.setattr("builtins.print", lambda *a, **k: printed.append(" ".join(map(str, a))))
+    assert cli.main(["web", *argv]) == 0
+    return seen[0], "\n".join(printed)
+
+
+def test_hph_web_is_for_this_computer_unless_the_setting_or_the_option_opens_it(monkeypatch):
+    assert _listens_on(monkeypatch)[0] == "127.0.0.1"
+    assert _listens_on(monkeypatch, "--host", "0.0.0.0")[0] == "0.0.0.0"
+    monkeypatch.setenv("HPH_HOST", "0.0.0.0")
+    assert _listens_on(monkeypatch)[0] == "0.0.0.0"
+    assert _listens_on(monkeypatch, "--host", "127.0.0.1")[0] == "127.0.0.1"      # the option wins over the setting
+
+
+@pytest.mark.parametrize("host, is_open", [("127.0.0.1", False), ("localhost", False), ("::1", False), ("0.0.0.0", True), ("::", True), ("192.0.2.7", True)])
+def test_hph_web_says_that_there_is_no_login_when_others_can_reach_it(monkeypatch, host, is_open):
+    assert ("no login" in _listens_on(monkeypatch, "--host", host)[1]) is is_open
 
 
 def test_a_key_value_dsn_is_refused_without_repeating_it():
