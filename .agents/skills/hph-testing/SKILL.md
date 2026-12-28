@@ -23,6 +23,10 @@ The tests need a server with pgvector and take the first of these:
 
 Without both they are skipped; with `HPH_REQUIRE_POSTGRES=1` that is an error.
 
+## The logic proof
+`tests/logic/logic.json` lists the rules of the upgrade of a database (`HPH-R1`) and of `hph recheck` (`REC-1` to `REC-9`), and how each is checked. Its property tests run with the others.
+After a change to `recheck.py`, `recheck_rules.py`, `results.py` or `sqlite_backend.py`: `cd tests/logic && swe-logic-gate run --full`, when that command is installed. A rule is never weakened to get a pass.
+
 ## The embedding model
 Tests use deterministic invented vectors. Those marked `real_model` load `BAAI/bge-small-en-v1.5`, from `HPH_TEST_MODEL_CACHE` when it is set; offline they are skipped, with `HPH_REQUIRE_MODEL=1` that is an error.
 

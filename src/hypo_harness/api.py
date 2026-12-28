@@ -6,6 +6,7 @@ The Next.js dashboard, scripts and agents all use these endpoints; nothing reads
     status                               backend, vector engine, embedding model, daemon and dth
     hypotheses  {status, domain, limit, q}   list, or semantic search when q is given
     hypothesis  {id}
+    history     {id}                     every result with its data dates and what changed
     search      {q, limit, domain, status, min_score}
     datasets    {domain}                 tables of the dth lake
     dataset_preview {table, market, limit}   first rows of one table
@@ -107,13 +108,23 @@ def hypotheses(params: dict) -> list[dict]:
     return db.list_hypotheses(status=_str(params, "status"), domain=_str(params, "domain"), limit=limit)
 
 
+def _id(params: dict) -> int:
+    try:
+        return int(params["id"])
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("'id' (integer) is required") from None
+
+
+def history(params: dict) -> dict:
+    from . import recheck, results
+
+    return recheck.history(_id(params), results.Results())
+
+
 def hypothesis(params: dict) -> dict:
     from . import db
 
-    try:
-        hid = int(params["id"])
-    except (KeyError, TypeError, ValueError):
-        raise ValueError("'id' (integer) is required") from None
+    hid = _id(params)
     row = db.get_hypothesis(hid)
     if row is None:
         raise KeyError(f"no hypothesis with id {hid}")
@@ -202,7 +213,7 @@ def report_file(params: dict) -> dict:
 
 
 ENDPOINTS: dict[str, Callable[[dict], Any]] = {
-    "healthz": healthz, "status": status, "hypotheses": hypotheses, "hypothesis": hypothesis, "search": search, "datasets": datasets_list,
+    "healthz": healthz, "status": status, "hypotheses": hypotheses, "hypothesis": hypothesis, "history": history, "search": search, "datasets": datasets_list,
     "dataset_preview": dataset_preview, "reports": reports, "report_file": report_file,
 }
 

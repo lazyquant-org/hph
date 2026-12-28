@@ -10,6 +10,7 @@ The database settings are the contract that dth, hph and fsh share (rules DB-1 t
 Settings of hph alone:
 
     SQLITE_PATH, HYPOQ_DB    the SQLite file (older variables, still honoured)
+    HPH_PYTHON            the Python that `hph recheck` runs a pipeline with (default: the one the study was saved with)
     HPH_HOME              state directory (default ~/.cache/equitysi-hph): model cache, daemon socket; when it is set, the database is in it too
     HPH_EMBEDDING_MODEL   fastembed model (default BAAI/bge-small-en-v1.5)
     HPH_NO_DAEMON / HPH_DAEMON_IDLE_SECS / HPH_HOST / HPH_PORT
@@ -80,13 +81,23 @@ def dth_home(env=None) -> Path:
     return older if older.is_dir() else Path.home() / ".lazyquant" / "dth"
 
 
+def pipeline_python(env=None) -> str:
+    return _env("HPH_PYTHON", env)
+
+
+def scratch_database(env=None) -> bool:
+    """True in the pipeline that `hph recheck` runs in a copy of its study."""
+    return bool(_env("HPH_SCRATCH_DSN", env))
+
+
 def dth_url(env=None) -> str:
     return _env("NEXT_PUBLIC_DTH_URL", env) or _env("NEXT_PUBLIC_DH_URL", env) or DEFAULT_DTH_URL
 
 
 # ------------------------------------------------------------------------------------------------ database
 def _explicit_dsn(env=None) -> str:
-    return _env("DATABASE_DSN", env) or _env("DATABASE_URL", env)
+    """HPH_SCRATCH_DSN is set by `hph recheck` alone, for the pipeline it runs in a copy. It is no DATABASE_* variable, because dth reads those too."""
+    return _env("HPH_SCRATCH_DSN", env) or _env("DATABASE_DSN", env) or _env("DATABASE_URL", env)
 
 
 def backend(env=None) -> str:
@@ -99,7 +110,7 @@ def backend(env=None) -> str:
     explicit = _explicit_dsn(env)
     if explicit:
         found = parse_dsn(explicit)[0]
-        if declared and declared != found:
+        if declared and declared != found and not _env("HPH_SCRATCH_DSN", env):
             raise ConfigError(f"DATABASE_BACKEND={declared} does not match the scheme of DATABASE_DSN ({found})")
         return found
     return declared or SQLITE_BACKEND
@@ -125,7 +136,7 @@ def sqlite_choice(env=None) -> SqliteChoice:
     if explicit:
         kind, target = parse_dsn(explicit)
         if kind == SQLITE_BACKEND:
-            return SqliteChoice(target, "DATABASE_DSN" if _env("DATABASE_DSN", env) else "DATABASE_URL")
+            return SqliteChoice(target, next(n for n in ("HPH_SCRATCH_DSN", "DATABASE_DSN", "DATABASE_URL") if _env(n, env)))
     for name in ("SQLITE_PATH", "HYPOQ_DB"):
         if _env(name, env):
             return SqliteChoice(str(Path(_env(name, env)).expanduser()), name)

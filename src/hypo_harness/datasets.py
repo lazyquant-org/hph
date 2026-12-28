@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from typing import Any
 
@@ -28,7 +29,8 @@ def dth_executable() -> str | None:
         explicit = os.environ.get(name, "").strip()
         if explicit:
             return explicit if os.access(explicit, os.X_OK) else None
-    return shutil.which("dth") or shutil.which("dh")
+    beside = os.path.join(os.path.dirname(sys.executable), "dth")         # the package dth is installed in this environment
+    return shutil.which("dth") or shutil.which("dh") or (beside if os.access(beside, os.X_OK) else None)
 
 
 def _in_process():
@@ -94,6 +96,45 @@ def _call_uncached(endpoint: str, params: dict) -> dict:
     except ValueError:
         return {"ok": False, "error": f"dth answered something that is not JSON (exit {proc.returncode}): {(proc.stderr or proc.stdout)[:300].strip()}"}
     return out if isinstance(out, dict) else {"ok": False, "error": "unexpected dth answer"}
+
+
+# ------------------------------------------------------------------------------------------------ data dates and updates, for `hph recheck`
+DATE_FIELDS = ("table", "market", "data_to", "collected_at", "version", "rows", "source")
+UPDATE_EXITS = {2: "dth did not accept the request", 3: "another update of dth is running"}
+
+
+def dates() -> dict:
+    """The data date contract of dth, for every table and market: `dth dates --json`. Never cached: the answer is compared with an earlier one."""
+    exe = dth_executable()
+    if exe is None:
+        return {"ok": False, "error": "dth is not available, so the data dates are unknown"}
+    try:
+        proc = subprocess.run([exe, "dates", "--json"], capture_output=True, text=True, timeout=CALL_TIMEOUT, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {"ok": False, "error": f"dth dates failed: {type(exc).__name__}: {exc}"}
+    try:
+        rows = json.loads(proc.stdout) if proc.returncode == 0 else None
+    except ValueError:
+        rows = None
+    if not isinstance(rows, list) or not all(isinstance(r, dict) and r.get("table") for r in rows):
+        return {"ok": False, "error": f"this dth gives no data dates (exit {proc.returncode}); a newer one has `dth dates`"}
+    return {"ok": True, "data": [{k: r.get(k) for k in DATE_FIELDS} for r in rows]}
+
+
+def update(tables: list[str]) -> dict:
+    """`dth update` of these tables. The one call of hph that makes dth load data, and only when a person asks with --update."""
+    exe = dth_executable()
+    if exe is None:
+        return {"ok": False, "error": "dth is not available, so nothing can be updated"}
+    try:
+        proc = subprocess.run([exe, "update", *tables], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL)
+    except OSError as exc:
+        return {"ok": False, "error": f"dth update failed: {exc}"}
+    if proc.returncode:
+        last = next((line.strip() for line in reversed(proc.stdout.splitlines()) if line.strip()), "no message")
+        return {"ok": False, "error": f"{UPDATE_EXITS.get(proc.returncode, 'dth update failed')} (exit {proc.returncode}): {last[:300]}"}
+    clear_cache()
+    return {"ok": True, "data": {"tables": tables}}
 
 
 # ------------------------------------------------------------------------------------------------ the two operations the harness offers

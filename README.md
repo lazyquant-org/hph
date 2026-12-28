@@ -39,6 +39,9 @@ Data comes from [dth](https://github.com/lazyquant-org/dth): install it as its o
 | `hph doctor` / `hph status [--json]` | checks: database backend, vector engine, embedding model, daemon, dth |
 | `hph search "<english query>" [--limit N] [--domain D] [--status S] [--json]` | English-only semantic + keyword search of past hypotheses |
 | `hph list [--status S] [--domain D] [--json]` / `hph show ID [--json]` | hypotheses |
+| `hph recheck ID [--update] [--force]` | the same test again on the data of today, saved beside the earlier results; `--update` lets dth load new days first |
+| `hph recheck ID --on 2027-01-04 \| --every 7d`, `hph recheck --due` | the day to look again, and all whose day has come (hph has no scheduler of its own) |
+| `hph history ID [--json]` | every result with its data dates, versions and what changed |
 | `hph audit` | code, results JSON, PDF and database must agree for every study |
 | `hph db-import` / `hph db-migrate [--force]` / `hph db-export` | load the raw records and embed them / re-embed after a model change / back-fill records |
 | `hph run --agents claude,hermes --topic "..." [--execute]` | one protocol prompt per agent (dry run) or launch the agent CLIs (`run.py` is a thin wrapper) |
@@ -53,7 +56,7 @@ Details: [`docs/CLI_AND_DAEMON.md`](docs/CLI_AND_DAEMON.md) (lazy imports, the w
 
 ## Fast CLI: lazy imports and a warm daemon
 
-`hph --help` and the daemon client use the standard library only. Read commands (`search`, `list`, `show`, `datasets`, `dataset`, `reports`, `api`, `status`, `doctor`) go to a **warm local daemon** on a Unix socket (`~/.cache/equitysi-hph/run/hph.sock`, `0600` in a `0700` directory) that keeps the ONNX embedding model, the database connection and the dth answers in RAM. It starts after the first read command, exits after `HPH_DAEMON_IDLE_SECS` (1800) idle, and `HPH_NO_DAEMON=1` turns it off. If anything fails the command runs cold: measured numbers are in `docs/CLI_AND_DAEMON.md`.
+`hph --help` and the daemon client use the standard library only. Read commands (`search`, `list`, `show`, `history`, `datasets`, `dataset`, `reports`, `api`, `status`, `doctor`) go to a **warm local daemon** on a Unix socket (`~/.cache/equitysi-hph/run/hph.sock`, `0600` in a `0700` directory) that keeps the ONNX embedding model, the database connection and the dth answers in RAM. It starts after the first read command, exits after `HPH_DAEMON_IDLE_SECS` (1800) idle, and `HPH_NO_DAEMON=1` turns it off. If anything fails the command runs cold: measured numbers are in `docs/CLI_AND_DAEMON.md`.
 
 ## English-only search and the agent query transform
 
