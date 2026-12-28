@@ -69,7 +69,7 @@ Studies to copy the structure from (they were computed on the older data layout,
 make install     # environment, `hph` command, skills, the 22 studies in the database, dth for the studies (INSTALL.md)
 make dth         # `import dth` in a study: after an upgrade of dth or a plain `uv sync`
 uv run --no-sync python researches/<folder>/code/run_pipeline.py      # runs a study; never a bare `python`
-make up          # dashboard in Docker on http://localhost:9877;  make down;  make up-traefik | down-traefik
+make up          # dashboard in Docker on http://localhost:9877, this computer only;  make down;  make up-traefik | down-traefik
 make test        # pytest        make audit        make db-import | db-migrate | db-export
 
 hph doctor | status [--json]

@@ -20,7 +20,7 @@ uv run --no-sync python researches/<folder>/code/run_pipeline.py      # runs a s
 hph audit                          # integrity audit of researches/*  (must pass before you finish)
 hph db-import                      # load researches/*/results/hypothesis_record.json into the database and embed them
 hph reports                        # compiled PDFs            hph api <endpoint> '{"k":"v"}'   # JSON for UIs
-hph web                            # dashboard on http://localhost:9877
+hph web                            # dashboard on http://localhost:9877, for this computer only
 hph daemon status                  # warm daemon: repeated read commands answer in milliseconds (starts itself)
 ```
 Add `--json` to any read command for machine output. `HPH_NO_DAEMON=1` disables the daemon.

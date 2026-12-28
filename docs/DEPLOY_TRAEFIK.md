@@ -1,7 +1,7 @@
 # Deployment: Docker Compose and Traefik
 
 ```bash
-make up                  # docker compose up -d --build: dashboard on http://localhost:9877, your SQLite database
+make up                  # docker compose up -d --build: dashboard on http://localhost:9877, for this computer only, your SQLite database
 make down
 make up-traefik          # docker compose -f docker-compose.yml -f compose.traefik.yaml up -d --build
 make down-traefik
@@ -17,6 +17,14 @@ The two read-write folders have the same places below the home of the container,
 The container runs with `HPH_NO_DAEMON=1` (a daemon socket would land in the host's state directory); set it to `0` to keep the warm daemon inside the container.
 The Datasets tab needs the `dth` command, so the image installs dth at build time: `DTH_SPEC` defaults to `https://github.com/lazyquant-org/dth/archive/refs/heads/main.tar.gz` (a source archive, no `git` needed). Override it in `.env` or the shell (`DTH_SPEC=<url, wheel or pip requirement> make up`). For an offline image without dth give an empty value (`DTH_SPEC= make up`); the tab then explains that dth is missing and links to its dashboard. Inside the container the lake is `/var/lib/hph/.lazyquant/dth`, or `/var/lib/hph/.cache/equitysi-dh` for one in the older place; the image never holds market data.
 
+## Who can reach it
+The port is published on `127.0.0.1`, so only this computer reaches the dashboard. `hph web` has the same default. Inside the container the server listens on every address: the published port decides.
+```bash
+HPH_HOST=0.0.0.0 make up           # open to the network; the same for the dashboard on the host: HPH_HOST=0.0.0.0 hph web
+```
+`HPH_HOST` is `0.0.0.0` or one IP address of the computer, in the shell or in `.env`. **There is no login**: anyone who can reach the port can read every hypothesis and paper and the tables of dth.
+Do it only on a network you trust, or put a reverse proxy with authentication in front. Docker writes its own firewall rules, so a firewall of the computer may not stop a port that is published this way.
+
 ## Traefik (`compose.traefik.yaml`)
 Joins the external Docker network `${HPH_TRAEFIK_NETWORK:-traefik-network}` (`docker network create traefik-network`) and routes ``Host(`${HPH_TRAEFIK_HOST:-hph.equitysi.local}`)`` on the entrypoint `${HPH_TRAEFIK_ENTRYPOINT:-web}` to the container port `${HPH_PORT:-9877}`.
 The health check is `GET /api/healthz` (the dashboard is up and `hph` answers; it reads no data).
@@ -28,9 +36,11 @@ The health check is `GET /api/healthz` (the dashboard is up and `hph` answers; i
 | `HPH_TRAEFIK_ENTRYPOINT` | `web` |
 | `HPH_PORT` | `9877` |
 
+No port of the computer is published here, so `HPH_HOST` changes nothing: whoever reaches Traefik reaches the dashboard.
+
 Verify the rendered labels without starting anything:
 ```bash
 docker compose -f docker-compose.yml -f compose.traefik.yaml config | grep -i traefik
 HPH_TRAEFIK_HOST=hph.example.test docker compose -f docker-compose.yml -f compose.traefik.yaml config | grep Host
 ```
-The dashboard has no login: keep it on a trusted network.
+The dashboard has no login: keep it on a trusted network, or add an authentication middleware to the router.

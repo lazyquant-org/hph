@@ -67,7 +67,8 @@ DATABASE_BACKEND=postgres POSTGRES_PASSWORD=... hph db-import
 | `HPH_HOME` | `~/.cache/equitysi-hph` | model cache and `run/` (daemon socket); when it is set, the SQLite file too (`DB-4`) |
 | `HPH_NO_DAEMON` | (unset) | `1` turns the warm daemon off |
 | `HPH_DAEMON_IDLE_SECS` | `1800` | the daemon exits after this many idle seconds |
-| `HPH_HOST` / `HPH_PORT` | `0.0.0.0` / `9877` | `hph web` and the container port |
+| `HPH_HOST` (or `hph web --host`) | `127.0.0.1` | address of `hph web` and of the port that Docker publishes: this computer only. `0.0.0.0` opens both to the network, and there is **no login** ([`DEPLOY_TRAEFIK.md`](DEPLOY_TRAEFIK.md#who-can-reach-it)). Docker takes an IP address here, no name |
+| `HPH_PORT` (or `hph web --port`) | `9877` | port of the dashboard, also of the container |
 | `NEXT_PUBLIC_DTH_URL` | `http://dth.equitysi.local` | link to the dashboard of dth in the status bar (older: `NEXT_PUBLIC_DH_URL`) |
 | `DTH_SPEC` | the source archive of `lazyquant-org/dth` | build-time only: what the Docker image installs to get `dth` (see `docs/DEPLOY_TRAEFIK.md`; older: `DATA_HARNESS_SPEC`) |
 | `DTH_BIN` | `dth` on `PATH`, else the older `dh` | which command to ask for data (older: `DH_BIN`) |
