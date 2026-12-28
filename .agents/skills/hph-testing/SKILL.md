@@ -35,5 +35,5 @@ Tests use deterministic invented vectors. Those marked `real_model` load `BAAI/b
 - Behaviour is tested through the command (`hph ...` as a process), not only through the function.
 - Databases, lakes and studies are made by the test, with invented rows and invented names. A committed binary database is not allowed.
 - No fixed port, no fixed path outside `tmp_path`, no sleep where a condition can be waited for.
-- `tests/golden/search_order_3_0_0.json` is the search order of version 3.0.0 on the 22 studies. It is not regenerated to make a test pass.
+- `tests/golden/search_order_3_0_0.json` is the search order of version 3.0.0 on the 22 studies. It is not regenerated to make a test pass. `model_vectors_3_0_0.json` beside it holds the vectors of the real model that belong to that order, because the model gives other last digits on another processor.
 - Never skip, delete or weaken a test to get a green check.
