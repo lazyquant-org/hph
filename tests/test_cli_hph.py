@@ -10,7 +10,7 @@ import pytest
 from hypo_harness import __version__, cli, config
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-HEAVY = ("fastembed", "onnxruntime", "numpy", "polars", "psycopg", "torch", "pyarrow", "pandas", "scipy", "sqlite_vec", "sklearn")
+HEAVY = ("fastembed", "onnxruntime", "numpy", "polars", "psycopg", "sqlalchemy", "torch", "pyarrow", "pandas", "scipy", "sqlite_vec", "sklearn")
 
 
 def _py(code, **env):
@@ -155,10 +155,10 @@ def test_status_and_doctor(loaded, capsys):
     info = json.loads(capsys.readouterr().out)
     assert info["database"]["backend"] == "sqlite" and info["database"]["hypotheses"] == 22 and info["vector"]["engine"] in ("sqlite-vec", "numpy")
     assert info["embedding"]["model"] == "BAAI/bge-small-en-v1.5" and info["embedding"]["language"] == "English only"
-    assert info["daemon"]["running"] is False and info["data_harness"]["available"] is False and info["dh_url"] == "http://dh.equitysi.local"
-    assert cli.run(["doctor"]) == 0                           # data-harness missing is a warning, not a failure
+    assert info["daemon"]["running"] is False and info["dth"]["available"] is False and info["dth_url"] == "http://dth.equitysi.local"
+    assert cli.run(["doctor"]) == 0                           # dth missing is a warning, not a failure
     out = capsys.readouterr().out
-    assert "warn" in out and "data-harness command" in out
+    assert "warn" in out and "dth command" in out
 
 
 def test_doctor_fails_when_the_database_is_unreachable(monkeypatch, capsys):

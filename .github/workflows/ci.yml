@@ -7,6 +7,17 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HPH_REQUIRE_MODEL: "1"
+      HPH_REQUIRE_POSTGRES: "1"
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: lazyquant
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: lazyquant
+        ports:
+          - 5432          # the runner chooses a free port
+        options: --health-cmd "pg_isready -U lazyquant" --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -17,9 +28,11 @@ jobs:
         with:
           path: .pytest_cache/hph-models
           key: hph-model-bge-small-en-v1.5
-      - name: Unit tests, audit of the 22 studies
+      - name: Unit and functional tests (SQLite and PostgreSQL), audit of the 22 studies
+        env:
+          HPH_TEST_POSTGRES_DSN: postgresql://lazyquant:test-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/lazyquant
         run: |
-          uv run pytest -q
+          uv run pytest -q tests
           HPH_NO_DAEMON=1 uv run hph db-import
           HPH_NO_DAEMON=1 uv run hph audit
   compose:
@@ -29,6 +42,7 @@ jobs:
       - name: Compose files render
         run: |
           docker compose -f docker-compose.yml -f compose.traefik.yaml config > /dev/null
+          docker compose config | grep -q 'POSTGRES_USER: lazyquant'
           HPH_TRAEFIK_HOST=hph.example.test docker compose -f docker-compose.yml -f compose.traefik.yaml config | grep -q 'Host(`hph.example.test`)'
   web:
     runs-on: ubuntu-latest

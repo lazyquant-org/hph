@@ -21,9 +21,17 @@ dist/
 *.db-journal
 *.db-wal
 *.db-shm
+*.db.*
 *.sqlite
 *.sqlite3
 
-# No raw data in this repository: it comes from data-harness
+# No raw data in this repository: it comes from dth
 data/
 *.parquet
+
+# Your own studies stay on your computer: this repository is public. The 22 studies in git stay tracked.
+researches/res_*
+
+# property tests and model checks (tests/logic)
+.hypothesis/
+states/

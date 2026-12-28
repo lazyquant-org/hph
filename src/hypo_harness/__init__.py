@@ -1,6 +1,6 @@
-"""hypo-harness (`hph`): autonomous AI quantitative research on top of data-harness (`dh`).
+"""hypo-harness (`hph`): autonomous AI quantitative research on top of dth.
 
-Importing this package costs nothing: every heavy dependency (fastembed, numpy, polars, psycopg) is imported inside the function that needs it.
+Importing this package costs nothing: every heavy dependency (fastembed, numpy, polars, SQLAlchemy, psycopg) is imported inside the function that needs it.
 """
 
-__version__ = "3.0.0"
+__version__ = "3.1.0"

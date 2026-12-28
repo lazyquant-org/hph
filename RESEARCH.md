@@ -81,5 +81,5 @@ To maintain international reproducibility, institutional peer review, and zero s
 1. **Computed, never typed**: every number in a table, figure, manuscript, `empirical_results.json` or database row is produced by `researches/<folder>/code/run_pipeline.py`. Hand-written results, simulated "data" and decisions chosen by the author are forbidden.
 2. **Status meaning**: `ACCEPTED` means the alternative hypothesis $H_1$ is supported by the pre-registered test; `REJECTED` means $H_1$ is not supported; `INCONCLUSIVE` means the test could not decide. Null results are valid results and must be reported.
 3. **Multiple testing**: when several tests jointly decide the outcome, apply Bonferroni (or an equivalent) and state the adjusted $\alpha$.
-4. **Real data only, from data-harness**: datasets come from `dh` / `data_harness` (free public sources, point-in-time columns). Nothing is downloaded or stored in this repository; synthetic or hand-curated rows are forbidden.
+4. **Real data only, from dth**: datasets come from the `dth` command and package (free public sources, point-in-time columns). Nothing is downloaded or stored in this repository; synthetic or hand-curated rows are forbidden.
 5. **Idempotent registration**: pipelines call `hypo_harness.db.upsert_hypothesis` (through `finalize`), so re-running updates the same row.

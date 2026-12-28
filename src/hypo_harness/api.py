@@ -1,13 +1,13 @@
-"""The JSON API behind `hph api <endpoint> ['{"k":"v"}']`, the exact shape of `dh api`: {"ok": true, "data": ...} or {"ok": false, "error": ...}.
+"""The JSON API behind `hph api <endpoint> ['{"k":"v"}']`, the exact shape of `dth api`: {"ok": true, "data": ...} or {"ok": false, "error": ...}.
 
 The Next.js dashboard, scripts and agents all use these endpoints; nothing reads the database or the data lake behind them.
 
     healthz                              liveness: touches nothing
-    status                               backend, vector engine, embedding model, daemon and data-harness
+    status                               backend, vector engine, embedding model, daemon and dth
     hypotheses  {status, domain, limit, q}   list, or semantic search when q is given
     hypothesis  {id}
     search      {q, limit, domain, status, min_score}
-    datasets    {domain}                 tables of the data-harness lake
+    datasets    {domain}                 tables of the dth lake
     dataset_preview {table, market, limit}   first rows of one table
     reports                              compiled research PDFs under researches/
     report_file {path}                   validated absolute path of one PDF (the dashboard streams it)
@@ -39,6 +39,12 @@ def _str(params: dict, key: str) -> str | None:
     return str(v).strip() or None if v is not None else None
 
 
+def _message(exc: Exception) -> str:
+    """One line about an error, never with a password: a driver may quote the DSN it was given. An error of SQLAlchemy is shown as the one of the driver."""
+    origin = getattr(exc, "orig", None) or exc
+    return config.scrub(str(origin).strip())[:400] if isinstance(origin, ValueError) else f"{type(origin).__name__}: {config.scrub(str(origin).strip())[:400]}"
+
+
 # ------------------------------------------------------------------------------------------------ status
 def status_info(deep: bool = False) -> dict[str, Any]:
     """Everything `hph status` / `hph doctor` / the dashboard header show. Never loads the embedding model and never raises."""
@@ -47,8 +53,9 @@ def status_info(deep: bool = False) -> dict[str, Any]:
     info: dict[str, Any] = {"version": __version__}
     try:
         kind = config.backend()
-        dsn = config.redact(config.dsn())
-        db_info: dict[str, Any] = {"backend": kind, "dsn": dsn, "reachable": False}
+        db_info: dict[str, Any] = {"backend": kind, "dsn": config.redact(config.dsn()), "reachable": False}
+        if kind == config.SQLITE_BACKEND:
+            db_info.update(chosen_by=config.sqlite_choice().why, other_files=config.other_sqlite_files())
     except config.ConfigError as exc:
         info["database"] = {"backend": None, "reachable": False, "error": str(exc)}
         db_info = info["database"]
@@ -59,17 +66,10 @@ def status_info(deep: bool = False) -> dict[str, Any]:
         try:
             from . import db
 
-            db.init_db()
-            conn = db.get_connection()
-            try:
-                n = conn.rows("SELECT COUNT(*) AS n FROM hypotheses")[0]["n"]
-                emb = conn.rows("SELECT COUNT(*) AS n FROM hypothesis_embeddings WHERE model_name = ?", (embeddings.get_model_id(),))[0]["n"]
-            finally:
-                conn.close()
-            db_info.update(reachable=True, hypotheses=n, embedded=emb)
+            db_info.update(reachable=True, **db.describe())
             info["vector"] = db.vector_engine()
         except Exception as exc:
-            db_info["error"] = f"{type(exc).__name__}: {str(exc)[:300]}"
+            db_info["error"] = _message(exc)
     model = embeddings.get_model_name()
     info["embedding"] = {"model": model, "model_id": embeddings.get_model_id(), "cached": embeddings.model_cached(model), "language": "English only",
                          "dimension": 384 if model == config.DEFAULT_EMBEDDING_MODEL else None}
@@ -78,12 +78,13 @@ def status_info(deep: bool = False) -> dict[str, Any]:
         d = daemon.ping(daemon.RunPaths())
     info["daemon"] = ({"running": True, "pid": d["pid"], "uptime": d["uptime"], "requests": d["requests"], "idle_left": d["idle_left"], "socket": d["socket"]}
                       if d else {"running": False, "disabled": config.daemon_disabled(), "socket": str(daemon.RunPaths().sock)})
-    lake = datasets.lake_info()
-    info["data_harness"] = lake
+    info["dth"] = lake = datasets.lake_info()
     if deep and lake["available"]:
         res = datasets.call("health", {})
-        info["data_harness"]["health"] = res.get("data") if res.get("ok") else {"error": res.get("error")}
-    info["dh_url"] = config.dh_url()
+        lake["health"] = res.get("data") if res.get("ok") else {"error": res.get("error")}
+    info["dth_url"] = config.dth_url()
+    info["data_harness"] = {**lake, "dh_command": lake["command"]}         # the older names of both keys, for a script written before 3.1
+    info["dh_url"] = info["dth_url"]
     return info
 
 
@@ -134,7 +135,7 @@ def search(params: dict) -> list[dict]:
 
 def _unwrap(res: dict) -> Any:
     if not res.get("ok"):
-        raise ValueError(res.get("error", "data-harness error"))
+        raise ValueError(res.get("error", "dth error"))
     return res["data"]
 
 
@@ -217,10 +218,8 @@ def call(endpoint: str, params: dict | None = None) -> dict:
         return {"ok": True, "data": fn(params)}
     except KeyError as e:
         return {"ok": False, "error": str(e.args[0]) if e.args else "not found"}
-    except (ValueError, config.ConfigError) as e:
-        return {"ok": False, "error": str(e)[:400]}
     except Exception as e:
-        return {"ok": False, "error": f"{type(e).__name__}: {str(e)[:400]}"}
+        return {"ok": False, "error": _message(e)}
 
 
 def dumps(obj: Any) -> str:

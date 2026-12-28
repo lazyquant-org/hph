@@ -1,5 +1,4 @@
 import ast
-import filecmp
 import glob
 import os
 import re
@@ -26,7 +25,7 @@ def test_python_snippets_in_skills_are_valid_syntax():
 
 
 def test_no_documentation_points_at_legacy_data_files():
-    """Data comes from data-harness: no doc may reference the removed data/*.parquet files."""
+    """Data comes from dth: no doc may reference the removed data/*.parquet files."""
     hits = []
     for path in DOCS:
         hits += [f"{path}: {m.group(0)}" for m in re.finditer(r"\bdata/[A-Za-z_]+/[A-Za-z0-9_*\.]+\.parquet", _read(path))]
@@ -36,19 +35,11 @@ def test_no_documentation_points_at_legacy_data_files():
 
 def test_every_skill_has_frontmatter_and_is_listed_in_agents_md():
     agents = _read("AGENTS.md")
-    for path in glob.glob(os.path.join(ROOT, ".agents", "skills", "*", "SKILL.md")):
+    for path in SKILL_FILES:
         name = os.path.basename(os.path.dirname(path))
         head = _read(path).split("---")[1]
         assert f"name: {name}" in head and "description:" in head, name
         assert f"`{name}`" in agents, f"{name} missing from AGENTS.md"
-
-
-def test_hph_skills_are_identical_in_skills_and_agents_dirs():
-    for name in ("hph-manager", "hph-search", "hph-loop"):
-        top, mirror = os.path.join(ROOT, "skills", name), os.path.join(ROOT, ".agents", "skills", name)
-        assert os.path.isdir(top) and os.path.isdir(mirror), name
-        cmp = filecmp.dircmp(top, mirror, ignore=["__pycache__"])
-        assert not (cmp.left_only or cmp.right_only or cmp.diff_files), f"{name}: {cmp.left_only} {cmp.right_only} {cmp.diff_files}"
 
 
 def test_hph_search_skill_requires_english_translation():

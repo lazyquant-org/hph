@@ -2,14 +2,14 @@
 
 `hph` is two layers.
 
-**Layer 1: the lazy front end.** `hph` itself imports only the standard library. `--help`, `--version` and the dispatch to the daemon never import `fastembed`, `onnxruntime`, `numpy`, `polars`, `psycopg` or `torch`; each command imports what it needs when it runs.
+**Layer 1: the lazy front end.** `hph` itself imports only the standard library. `--help`, `--version` and the dispatch to the daemon never import `fastembed`, `onnxruntime`, `numpy`, `polars`, `sqlalchemy`, `psycopg` or `torch`; each command imports what it needs when it runs.
 
-**Layer 2: the warm daemon.** The read commands (`search`, `list`, `show`, `datasets`, `dataset`, `reports`, `api`, `status`, `doctor`) are sent over a Unix socket to a background process that keeps the embedding model, the database connection and the data-harness bridge loaded. The first read command starts the daemon and answers cold; later ones are served warm. If the daemon is missing, stale or refuses, the command silently runs in-process: the output is the same.
+**Layer 2: the warm daemon.** The read commands (`search`, `list`, `show`, `datasets`, `dataset`, `reports`, `api`, `status`, `doctor`) are sent over a Unix socket to a background process that keeps the embedding model, the database connection and the dth bridge loaded. The first read command starts the daemon and answers cold; later ones are served warm. If the daemon is missing, stale or refuses, the command silently runs in-process: the output is the same.
 
 | | |
 |---|---|
 | socket, pid | `~/.cache/equitysi-hph/run/hph.sock` (directory `0700`, socket `0600`), `hph.pid`, next to the state in `HPH_HOME` |
-| security | the daemon accepts only the same user (peer uid check); it forwards the client's `HPH_*`, `DATABASE_*`, `SQLITE_*`, `POSTGRES_*`, `DH_*` environment and working directory per request and restores them after |
+| security | the daemon accepts only the same user (peer uid check); it forwards the client's `HPH_*`, `DATABASE_*`, `SQLITE_*`, `POSTGRES_*`, `DTH_*` environment (and the older `DH_*`) and working directory per request and restores them after |
 | idle exit | `HPH_DAEMON_IDLE_SECS` (default 1800) |
 | upgrade | a daemon whose code changed on disk exits and is respawned by the next call |
 | off | `HPH_NO_DAEMON=1`; the commands that write (`audit`, `db-*`, `run`, `install`, `web`) never use it |

@@ -16,16 +16,17 @@ ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1
 WORKDIR /app
 RUN uv venv /opt/hph
 ENV VIRTUAL_ENV=/opt/hph PATH=/opt/hph/bin:$PATH
-RUN uv pip install "numpy>=1.24" "fastembed>=0.4" "sqlite-vec>=0.1.6" "psycopg[binary]>=3.1"
+RUN uv pip install "numpy>=1.24" "fastembed>=0.4" "sqlite-vec>=0.1.6" "sqlalchemy>=2.0,<2.1" "psycopg[binary]>=3.1"
 COPY pyproject.toml README.md ./
 COPY src ./src
 COPY hypoq ./hypoq
-RUN uv pip install --no-deps .
-# The `dh` command for the Datasets tab. The default is the data-harness source archive (no `git` needed
+# the image has no agent harness, so the wheel gets an empty skills folder
+RUN mkdir -p skills && uv pip install --no-deps .
+# The `dth` command for the Datasets tab. The default is the dth source archive (no `git` needed
 # in the build stage). Override with another URL, wheel or requirement, or pass an empty value to build
-# an offline image without data-harness:  docker build --build-arg DATA_HARNESS_SPEC= .
-ARG DATA_HARNESS_SPEC="https://github.com/EquitySI/data-harness/archive/refs/heads/main.tar.gz"
-RUN if [ -n "$DATA_HARNESS_SPEC" ]; then uv pip install "$DATA_HARNESS_SPEC"; fi
+# an offline image without dth:  docker build --build-arg DTH_SPEC= .
+ARG DTH_SPEC="https://github.com/lazyquant-org/dth/archive/refs/heads/main.tar.gz"
+RUN if [ -n "$DTH_SPEC" ]; then uv pip install "$DTH_SPEC"; fi
 
 # ---- runtime ----------------------------------------------------------------------------------
 FROM python:3.12-slim-bookworm AS runtime
@@ -35,12 +36,12 @@ ENV PATH=/opt/hph/bin:$PATH \
     NODE_ENV=production \
     HPH_BIN=/opt/hph/bin/hph \
     HPH_ROOT=/app \
-    HPH_HOME=/var/lib/hph/state \
+    HOME=/var/lib/hph \
     HPH_NO_DAEMON=1 \
     HPH_PORT=9877 \
     PORT=9877 \
     HOSTNAME=0.0.0.0
-RUN useradd --no-create-home --home-dir /var/lib/hph --uid 1000 hph && mkdir -p /app /var/lib/hph/state /var/lib/hph/dh \
+RUN useradd --no-create-home --home-dir /var/lib/hph --uid 1000 hph && mkdir -p /app /var/lib/hph/dth && install -d -m 0700 /var/lib/hph/.cache/equitysi-hph /var/lib/hph/.lazyquant/db \
     && chown -R hph:hph /app /var/lib/hph
 WORKDIR /app
 COPY --from=web --chown=hph:hph /app/web/.next/standalone ./web

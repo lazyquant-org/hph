@@ -19,10 +19,10 @@ def fake_home(tmp_path, monkeypatch):
     return home
 
 
-def test_install_copies_the_three_skills_into_detected_harnesses(fake_home, capsys):
+def test_install_copies_all_skills_into_detected_harnesses(fake_home, capsys):
     assert install.install(None, False, "user", False) == 0
     for root in (fake_home / ".claude" / "skills", fake_home / ".hermes" / "skills"):
-        assert sorted(p.name for p in root.iterdir()) == ["hph-loop", "hph-manager", "hph-search"]
+        assert sorted(p.name for p in root.iterdir()) == install.skill_names() and len(install.skill_names()) >= 18
         assert (root / "hph-search" / "SKILL.md").is_file() and (root / "hph-search" / install.MARKER).is_file()
     assert not (fake_home / ".codex").exists() and not (fake_home / ".agents").exists()
 
@@ -46,6 +46,19 @@ def test_uninstall_removes_only_marked_hph_skills(fake_home, capsys):
     assert install.uninstall(None, False, False) == 1                       # needs --yes
     assert install.uninstall(None, True, False) == 0
     assert keep.exists() and not (fake_home / ".claude" / "skills" / "hph-manager").exists()
+
+
+def test_an_upgrade_removes_a_skill_that_hph_no_longer_has(fake_home, capsys):
+    root = fake_home / ".claude" / "skills"
+    for name, ours in (("hph-gone", True), ("hph-mine", False), ("other", True)):
+        (root / name).mkdir(parents=True)
+        (root / name / "SKILL.md").write_text("x")
+        if ours:
+            (root / name / install.MARKER).write_text("")
+    install.install("claude", False, "user", True)
+    assert (root / "hph-gone").exists()                                     # a dry run only says it
+    install.install("claude", False, "user", False)
+    assert not (root / "hph-gone").exists() and (root / "hph-mine").exists() and (root / "other").exists()
 
 
 def test_dry_run_changes_nothing(fake_home):
@@ -85,9 +98,22 @@ def test_no_private_paths_or_foreign_internal_names_in_tracked_text_files():
 
 
 def test_the_historical_studies_and_templates_are_intact():
-    studies = sorted(d for d in os.listdir(os.path.join(ROOT, "researches")) if d.startswith("res_0"))
+    studies = sorted({f.split("/")[1] for f in _tracked_files() if f.startswith("researches/res_0")})        # not a study of your own
     assert len(studies) == 22 and studies[0].startswith("res_001") and studies[-1].startswith("res_022")
     for d in studies:
         for f in ("results/hypothesis_record.json", "results/empirical_results.json", "main.pdf", "code/run_pipeline.py"):
             assert os.path.isfile(os.path.join(ROOT, "researches", d, f)), (d, f)
     assert os.path.isfile(os.path.join(ROOT, "templates", "main.tex"))
+
+
+def test_a_new_study_cannot_be_committed_by_accident_and_the_22_stay_tracked():
+    def ignored(path):
+        return subprocess.run(["git", "check-ignore", "-q", "--no-index", path], cwd=ROOT).returncode == 0
+
+    tracked = {f.split("/")[1] for f in _tracked_files() if f.startswith("researches/res_")}
+    assert len(tracked) == 22
+    for path in ("researches/res_023_mine/code/run_pipeline.py", "researches/res_900_invented/main.pdf", "hph.db.before-3.1.0", "x.db.recheck.lock"):
+        assert ignored(path), path
+    assert not ignored("researches/README.md")
+    out = subprocess.run(["git", "ls-files", "-d", "researches"], cwd=ROOT, capture_output=True, text=True).stdout
+    assert out == ""

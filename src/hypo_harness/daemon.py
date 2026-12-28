@@ -3,7 +3,7 @@
     hph daemon start | stop | status | run        `run` = foreground (what `start` and the auto-start launch)
 
 A cold `hph search` pays for importing numpy / onnxruntime / fastembed, loading the ONNX embedding model and opening the database: a second or more.
-The daemon pays that once and keeps the model, the database connection and the data-harness answers in RAM. `hph` itself is a thin client that uses the
+The daemon pays that once and keeps the model, the database connection and the answers of dth in RAM. `hph` itself is a thin client that uses the
 standard library only: it sends {argv, cwd, env} to the daemon over a Unix socket and prints what comes back.
 
     ~/.cache/equitysi-hph/run/hph.sock   0600 socket in a 0700 directory (the peer uid is checked too)      hph.pid  pid, locked while it lives      hph.log
@@ -33,7 +33,7 @@ READ_COMMANDS = frozenset({"search", "list", "show", "datasets", "dataset", "rep
 DEFAULT_IDLE_SECS = 1800
 SPAWN_BACKOFF_SECS = 30        # after starting a daemon, do not start another for this long (it may still be warming up, or may have failed)
 MAX_LINE = 8 * 1024 * 1024
-ENV_PREFIXES = ("HPH_", "DATABASE_", "SQLITE_", "POSTGRES_", "HYPOQ_", "DH_", "NEXT_PUBLIC_DH_", "LC_")
+ENV_PREFIXES = ("HPH_", "DATABASE_", "SQLITE_", "POSTGRES_", "HYPOQ_", "DTH_", "DH_", "NEXT_PUBLIC_D", "PG", "LC_")
 ENV_NAMES = ("PATH", "HOME", "COLUMNS", "LINES", "NO_COLOR", "FORCE_COLOR", "TERM", "TZ", "LANG")
 
 _ACTIVE: "Server | None" = None
@@ -256,7 +256,7 @@ class Server:
 
     # ---- warm state
     def warm(self) -> None:
-        """Import the heavy modules, load the embedding model and open the database. data-harness answers are cached on first use."""
+        """Import the heavy modules, load the embedding model and open the database. Answers of dth are cached on first use."""
         import numpy  # noqa: F401
 
         from . import api, cli, datasets, db, embeddings  # noqa: F401
@@ -266,7 +266,7 @@ class Server:
         try:
             db.init_db()
         except Exception as exc:          # a database that is down must not stop the daemon: requests report it
-            print(f"hph daemon: database not ready ({type(exc).__name__}: {exc})", file=sys.stderr, flush=True)
+            print(f"hph daemon: database not ready ({type(exc).__name__}: {config.scrub(str(exc))})", file=sys.stderr, flush=True)
         if self.warm_model:
             try:
                 self.dimension = embeddings.warm()
@@ -313,7 +313,7 @@ class Server:
                 except BaseException:
                     import traceback
 
-                    traceback.print_exc()
+                    print(config.scrub(traceback.format_exc()), file=sys.stderr)
                     code = 1
         finally:
             os.chdir(saved_cwd)

@@ -38,7 +38,7 @@ def test_legacy_database_url_is_still_read(monkeypatch):
 
 def test_postgres_dsn_defaults(monkeypatch):
     monkeypatch.setenv("DATABASE_BACKEND", "postgres")
-    assert config.dsn() == "postgresql://hph@127.0.0.1:5432/hph"
+    assert config.dsn() == "postgresql://lazyquant@127.0.0.1:5432/lazyquant"
 
 
 def test_postgres_dsn_from_parts_quotes_special_characters(monkeypatch):
@@ -117,10 +117,10 @@ def test_daemon_and_web_settings(monkeypatch):
         config.web_settings()
 
 
-def test_dh_url_default_and_override(monkeypatch):
-    assert config.dh_url() == "http://dh.equitysi.local"
-    monkeypatch.setenv("NEXT_PUBLIC_DH_URL", "http://localhost:9876")
-    assert config.dh_url() == "http://localhost:9876"
+def test_a_key_value_dsn_is_refused_without_repeating_it():
+    with pytest.raises(config.ConfigError) as exc:
+        config.parse_dsn("host=h user=u password=s3cret dbname=d")
+    assert "s3cret" not in str(exc.value) and "must be a URL" in str(exc.value)
 
 
 def test_dsn_builds_the_database_the_code_opens(monkeypatch, tmp_path):

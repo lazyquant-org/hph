@@ -5,7 +5,7 @@ def test_prompt_contains_integrity_rules_and_datasets(db_path):
     s = ResearchSession(agents=["claude"], topic="credit spreads", db_path=db_path)
     prompt = s.render_prompt(s.generate_agent_brief("claude"))
     assert "Never hand-type results" in prompt and "hph audit" in prompt and 'hph search "<english query>"' in prompt
-    assert "data-harness" in prompt and "Never download or copy raw data" in prompt
+    assert "dth" in prompt and "Never download or copy raw data" in prompt
 
 
 def test_unsupported_agents_are_rejected(db_path):

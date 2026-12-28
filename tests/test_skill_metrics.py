@@ -7,7 +7,7 @@ import pytest
 from scipy import stats
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-spec = importlib.util.spec_from_file_location("quant_metrics", os.path.join(ROOT, ".agents", "skills", "hypothesis-testing-stats", "scripts", "quant_metrics.py"))
+spec = importlib.util.spec_from_file_location("quant_metrics", os.path.join(ROOT, "skills", "hph-hypothesis-testing-stats", "scripts", "quant_metrics.py"))
 qm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qm)
 RNG = np.random.default_rng(0)

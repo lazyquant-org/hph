@@ -1,4 +1,5 @@
-# Default stack: the dashboard with the SQLite + sqlite-vec database kept in ~/.cache/equitysi-hph.
+# Default stack: the dashboard with the SQLite + sqlite-vec database of this user: hph.db in DATABASE_DIR (default ~/.lazyquant/db), or an existing older
+# one in ~/.cache/equitysi-hph. The container sees both folders at the same places below its home, so it chooses the same file as `hph` on the host does.
 # Optional PostgreSQL + pgvector:  docker compose --profile postgres up -d postgres
 #   then set DATABASE_BACKEND=postgres and POSTGRES_HOST=postgres in .env
 # Behind Traefik: add  -f compose.traefik.yaml  (see docs/DEPLOY_TRAEFIK.md)
@@ -8,7 +9,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        DATA_HARNESS_SPEC: ${DATA_HARNESS_SPEC:-https://github.com/EquitySI/data-harness/archive/refs/heads/main.tar.gz}
+        DTH_SPEC: ${DTH_SPEC-${DATA_HARNESS_SPEC-https://github.com/lazyquant-org/dth/archive/refs/heads/main.tar.gz}}        # DATA_HARNESS_SPEC: the older name
     image: hypo-harness:latest
     container_name: hph-web
     restart: unless-stopped
@@ -21,18 +22,19 @@ services:
       HPH_NO_DAEMON: ${HPH_NO_DAEMON:-1}
       DATABASE_BACKEND: ${DATABASE_BACKEND:-sqlite}
       DATABASE_DSN: ${DATABASE_DSN:-}
-      SQLITE_PATH: /var/lib/hph/state/hph.db
+      DATABASE_DIR: ${DATABASE_DIR:+/var/lib/hph/.lazyquant/db}
       POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
       POSTGRES_PORT: ${POSTGRES_PORT:-5432}
-      POSTGRES_USER: ${POSTGRES_USER:-hph}
+      POSTGRES_USER: ${POSTGRES_USER:-lazyquant}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
-      POSTGRES_DB: ${POSTGRES_DB:-hph}
+      POSTGRES_DB: ${POSTGRES_DB:-lazyquant}
       HPH_EMBEDDING_MODEL: ${HPH_EMBEDDING_MODEL:-BAAI/bge-small-en-v1.5}
-      NEXT_PUBLIC_DH_URL: ${NEXT_PUBLIC_DH_URL:-http://dh.equitysi.local}
-      DH_HOME: /var/lib/hph/dh
+      NEXT_PUBLIC_DTH_URL: ${NEXT_PUBLIC_DTH_URL:-${NEXT_PUBLIC_DH_URL:-http://dth.equitysi.local}}
+      DTH_HOME: /var/lib/hph/dth
     volumes:
-      - ${HOME}/.cache/equitysi-hph:/var/lib/hph/state:rw
-      - ${HOME}/.cache/equitysi-dh:/var/lib/hph/dh:ro
+      - ${HOME}/.cache/equitysi-hph:/var/lib/hph/.cache/equitysi-hph:rw
+      - ${DATABASE_DIR:-${HOME}/.lazyquant/db}:/var/lib/hph/.lazyquant/db:rw
+      - ${DTH_HOME:-${DH_HOME:-${HOME}/.cache/equitysi-dh}}:/var/lib/hph/dth:ro
       - ./researches:/app/researches:ro
       - ./templates:/app/templates:ro
     healthcheck:
@@ -48,15 +50,15 @@ services:
     container_name: hph-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-hph}
+      POSTGRES_USER: ${POSTGRES_USER:-lazyquant}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
-      POSTGRES_DB: ${POSTGRES_DB:-hph}
+      POSTGRES_DB: ${POSTGRES_DB:-lazyquant}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hph} -d ${POSTGRES_DB:-hph}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-lazyquant} -d ${POSTGRES_DB:-lazyquant}"]
       interval: 5s
       timeout: 5s
       retries: 10

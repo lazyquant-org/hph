@@ -42,7 +42,7 @@ Repository root: {root}. Work only inside `researches/<new_folder>/` plus the da
 Domain: {domain}
 
 ## Mandatory read first
-`AGENTS.md`, `RESEARCH.md`, `DATA.md`, and the relevant `.agents/skills/*/SKILL.md` (start with `hph-manager`).
+`RESEARCH.md`, `DATA.md`, and the relevant `skills/*/SKILL.md` (start with `hph-manager`).
 
 ## Prior hypotheses that may overlap (check before coding; do not repeat REJECTED ideas without a new angle)
 {prior}
@@ -57,12 +57,12 @@ IDEA -> DEDUP (`hph search "<english query>"`; translate any non-English topic i
 2. Null results are valid results. Report them as REJECTED/INCONCLUSIVE.
 3. Strict point-in-time alignment; no look-ahead (`join_asof(strategy="backward")` for slow data).
 4. Correct for multiple testing when more than one test decides the outcome.
-5. Market, macro, fundamental and event data come from data-harness (`dh`, skill `data-harness`, `references/*.md`): find it with `hph datasets` / `dh find`, read it with
-   `dh get` or the `data_harness` package. Never download or copy raw data into this repository, never use synthetic rows.
+5. Market, macro, fundamental and event data come from dth (command `dth`, its own skill): find it with `hph datasets` / `dth find`, read it with
+   the Python package `dth`, so that `hph recheck` can test the study again on newer data. Never download or copy raw data into this repository, never use synthetic rows.
 6. Folder layout: `code/run_pipeline.py`, `results/empirical_results.json`, `figures/`, `main.tex`, `main.pdf`, `references.bib`.
 7. The pipeline must be re-runnable end-to-end and idempotent (`finalize` uses `upsert_hypothesis`).
 
-## Available data-harness tables ({n_datasets})
+## Available tables of dth ({n_datasets})
 {datasets}
 
 ## Done means
@@ -106,10 +106,11 @@ class ResearchSession:
         return search_hypotheses(search_target, top_k=5, db_path=self.db_path)
 
     def get_available_skills(self) -> List[Dict[str, str]]:
-        """Discovers all skills defined in .agents/skills/."""
+        """The skills for research, those `hph install` gives to an agent."""
+        from hypo_harness.install import skills_source
+
         skills = []
-        found = glob.glob(os.path.join(REPO_ROOT, ".agents", "skills", "*", "SKILL.md")) + glob.glob(os.path.join(REPO_ROOT, "skills", "*", "SKILL.md"))
-        for skill_path in sorted(set(found), key=lambda p: os.path.basename(os.path.dirname(p))):
+        for skill_path in sorted(glob.glob(os.path.join(str(skills_source()), "*", "SKILL.md"))):
             skill_name = os.path.basename(os.path.dirname(skill_path))
             with open(skill_path, "r", encoding="utf-8") as f:
                 content = f.read(1000)
@@ -122,7 +123,7 @@ class ResearchSession:
         return skills
 
     def get_available_datasets(self) -> List[str]:
-        """One line per data-harness table (`<id> [domain] rows from..to`); empty when data-harness is not installed."""
+        """One line per table of dth (`<id> [domain] rows from..to`); empty when dth is not installed."""
         from hypo_harness import datasets
 
         res = datasets.list_tables()
@@ -171,7 +172,7 @@ class ResearchSession:
             topic=brief["research_topic"],
             domain=brief["domain"],
             prior=prior,
-            n_datasets=f"{brief['dataset_count']} tables" if brief["datasets"] else "data-harness not reachable: run `dh doctor`",
+            n_datasets=f"{brief['dataset_count']} tables" if brief["datasets"] else "dth not reachable: run `dth doctor`",
             datasets="\n".join(f"- {d}" for d in brief["datasets"]) or "- none listed",
         )
 
@@ -304,7 +305,7 @@ def audit_research(research_dir: str, db_path: Optional[str] = None) -> Dict[str
     try:
         status = status_by_report_dir(rel, db_path)
     except Exception as exc:  # postgres or locked database: report instead of crashing the audit
-        problems.append(f"database check skipped: {exc}")
+        problems.append(f"database check skipped: {config.scrub(str(exc))}")
     else:
         if status is None:
             problems.append("no hypothesis row with this report_dir in the database (run `hph db-import`)")
