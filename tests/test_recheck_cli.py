@@ -88,6 +88,14 @@ def _wait_for(path, process):
         time.sleep(0.05)
 
 
+def _runs(pid):
+    try:
+        with open(f"/proc/{pid}/stat") as stat:
+            return stat.read().split()[2] != "Z"
+    except (FileNotFoundError, ProcessLookupError):                   # it ended before the file was opened, or between that and the read
+        return False
+
+
 def test_two_at_once_and_a_stop(world):
     world.save()
     here, go = os.path.join(world.base, "here"), os.path.join(world.base, "go")
@@ -116,7 +124,7 @@ def test_two_at_once_and_a_stop(world):
     killed.kill()
     killed.wait(60)
     end = time.monotonic() + 30
-    while os.path.exists(f"/proc/{pipeline}") and open(f"/proc/{pipeline}/stat").read().split()[2] != "Z":
+    while _runs(pipeline):
         assert time.monotonic() < end, "the pipeline outlived the command"
         time.sleep(0.05)
     open(go, "w").close()
