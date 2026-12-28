@@ -6,7 +6,7 @@ description: The coding rules of hypo-harness (hph) - Python style, errors, SQL,
 # Coding rules
 
 ## Python
-- Python 3.10 to 3.12, `uv`, type hints on what other modules call. Functions before classes; no layer without a second user.
+- Python 3.11 to 3.12, `uv`, type hints on what other modules call. Functions before classes; no layer without a second user.
 - Polars and NumPy for data, never pandas in new code. Heavy imports go inside the function (see `hph-architecture`).
 - A docstring says what the caller cannot see: the rule, the reason, the failure. A comment that repeats the code is deleted.
 - Text for a user, a study and the database is **English only**: the embedding model reads no other language.

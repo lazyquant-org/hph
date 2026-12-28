@@ -28,7 +28,7 @@ hph doctor            # database, vector engine, embedding model, daemon, dth, T
 hph search "gold safe haven during large US equity market declines"
 hph list --status ACCEPTED
 hph audit             # integrity audit of researches/*
-hph web               # dashboard on http://localhost:9877
+hph web               # dashboard on http://localhost:9877, for this computer only
 ```
 Data comes from [dth](https://github.com/lazyquant-org/dth): install it first, as its own page says. `make install` then puts its package into the environment that runs a study, so that `import dth` works there ([`INSTALL.md`](INSTALL.md#dth-in-your-studies)). Without a lake everything but `hph datasets` and running pipelines still works.
 
@@ -48,7 +48,7 @@ Data comes from [dth](https://github.com/lazyquant-org/dth): install it first, a
 | `hph datasets [--domain D] [--json]` / `hph dataset preview TABLE [--market M] [--limit N]` | tables of dth, delegated to `dth` |
 | `hph reports [--json]` | compiled research PDFs |
 | `hph api ENDPOINT ['{"k":"v"}']` | the JSON API the dashboard uses (same shape as `dth api`) |
-| `hph web [--host H] [--port P]` | the Next.js dashboard and API (default `0.0.0.0:9877`) |
+| `hph web [--host H] [--port P]` | the Next.js dashboard and API (default `127.0.0.1:9877`: this computer only) |
 | `hph daemon start\|stop\|status\|run` | warm local daemon (starts itself after the first read command) |
 | `hph install` / `hph uninstall` | the skills of `skills/` in every agent harness (idempotent) |
 
@@ -74,6 +74,7 @@ SQLAlchemy 2 is the one interface to both. All variables are documented in [`doc
 ## Dashboard and Traefik
 
 `hph web` (or `make up`) serves the Next.js dashboard on port `9877`. Every route of the dashboard runs `hph api ...`; Node never opens the database or the data lake. It shows hypotheses, semantic search, the live dth tables, the PDF reports and a status bar (backend, vector engine, embedding model, link to dth at `NEXT_PUBLIC_DTH_URL`, default `http://dth.equitysi.local`).
+It answers on this computer only. `HPH_HOST=0.0.0.0` opens it to a network, for `hph web` and `make up` alike. **There is no login**: anyone who can reach the port sees your hypotheses and data ([`docs/DEPLOY_TRAEFIK.md`](docs/DEPLOY_TRAEFIK.md#who-can-reach-it)).
 
 ```bash
 make up-traefik     # docker compose -f docker-compose.yml -f compose.traefik.yaml up -d --build  ->  http://hph.equitysi.local
