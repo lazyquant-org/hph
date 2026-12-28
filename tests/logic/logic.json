@@ -1,0 +1,54 @@
+{
+  "covered": [
+    "../../src/hypo_harness/recheck.py",
+    "../../src/hypo_harness/recheck_rules.py",
+    "../../src/hypo_harness/results.py",
+    "../../src/hypo_harness/sqlite_backend.py",
+    "logic/**",
+    "tla/**"
+  ],
+  "prepare": [
+    {"command": {"run": ["uv", "sync", "--frozen"], "dir": "../.."}, "inputs": ["../../uv.lock", "../../pyproject.toml"]}
+  ],
+  "compile": [
+    {"run": ["uv", "run", "--frozen", "python", "-m", "compileall", "-q", "src/hypo_harness"], "dir": "../.."}
+  ],
+  "tests": [
+    {"command": {"run": ["uv", "run", "--frozen", "python", "-m", "pytest", "-p", "no:cacheprovider", "-q", "-rA", "tests/logic/test_recheck_logic.py"], "dir": "../.."}, "results": "pytest", "only": ["-k", "{test}"], "files": ["test_recheck_logic.py"], "timeout": 1800},
+    {"command": {"run": ["uv", "run", "--frozen", "python", "-m", "pytest", "-p", "no:cacheprovider", "-q", "-rA", "tests/logic/test_upgrade_logic.py"], "dir": "../.."}, "results": "pytest", "only": ["-k", "{test}"], "files": ["test_upgrade_logic.py"], "timeout": 1800}
+  ],
+  "tla": [
+    {"name": "recheck", "dir": "tla", "module": "RecheckRules", "statements": ["tla/RecheckRules.tla"], "small": "recheck_small.cfg", "full": "recheck_full.cfg", "runs": {"record": ["uv", "run", "--frozen", "python", "-m", "logic.recheck_record", "{out}"], "module": "RecheckRun", "config": "recheck_run.cfg", "damage": [{"run": "the_lock_is_lost", "do": "drop", "at": {"event": "lose"}}, {"run": "calm", "do": "swap", "at": {"event": "begin"}}, {"run": "the_lock_is_lost", "do": "change", "at": {"event": "finish", "ok": false}, "set": {"ok": true}}, {"run": "two_at_once", "do": "double", "at": {"event": "begin"}}], "saved": {"dir": "logic/saved/recheck", "test": "test_saved_recheck_runs"}}},
+    {"name": "upgrade", "dir": "tla", "module": "UpgradeRules", "statements": ["tla/UpgradeRules.tla"], "small": "upgrade_small.cfg", "full": "upgrade_full.cfg", "runs": {"record": ["uv", "run", "--frozen", "python", "-m", "logic.upgrade_record", "{out}"], "module": "UpgradeRun", "config": "upgrade_run.cfg", "damage": [{"run": "calm", "do": "drop", "at": {"event": "copy"}}, {"run": "calm", "do": "swap", "at": {"event": "publish"}}, {"run": "calm", "do": "change", "at": {"event": "change"}, "set": {"seen": "new"}}, {"run": "dies_before_the_commit", "do": "double", "at": {"event": "commit"}}], "saved": {"dir": "logic/saved/upgrade", "test": "test_saved_upgrade_runs"}}}
+  ],
+  "rules": [
+    {"id": "HPH-R1", "rule": "A SQLite database of version 3.0.0 opens with every row and every vector. Its change only adds, in one transaction, after a copy of the file lies beside it.", "source": "issue HPH-04, Notes", "allowed": "a process dies before the commit: the file is the old one, and the next opening makes it complete", "refused": "the same story: a file with new tables and no copy of the old one beside it", "tests": ["test_hph_r1_an_older_file_keeps_every_row_whatever_dies", "test_more_deaths_keep_hph_r1"], "tla": {"model": "upgrade", "properties": ["HPH_R1", "HPH_R1_ENDS"], "off": {"Look": "FALSE"}}},
+    {"id": "REC-R1", "rule": "REC-1: Each test is a new result with number, time, data date and version per table, and a checksum of the pipeline code. An earlier result is never changed.", "source": "issue HPH-05, Notes", "allowed": "result 1 is ACCEPTED, a recheck finds REJECTED: result 1 stays ACCEPTED, result 2 is REJECTED", "refused": "a process that lost its lock ends result 2 after it was saved as failed: it stays FAILED, not DONE", "tests": ["test_rec_1_a_result_that_ended_never_changes", "test_two_rounds_keep_rec_1_4_and_7"], "tla": {"model": "recheck", "properties": ["REC_1"], "off": {"Fence": "FALSE"}}},
+    {"id": "REC-R2", "rule": "REC-2: The same code, tables and versions as the last result: nothing runs. --force runs it.", "source": "issue HPH-05, Notes", "allowed": "version 4 then version 4, same code: nothing runs", "refused": "version unknown then unknown: it runs, because nobody knows that it is the same", "tests": ["test_rec_2_nothing_runs_exactly_when_all_is_known_and_equal"]},
+    {"id": "REC-R3", "rule": "REC-3: If the pipeline code changed since the last result, the answer says so.", "source": "issue HPH-05, Notes", "allowed": "checksum c1 then c2: the answer says that the two results are not comparable", "refused": "checksum c1 then c2: the answer names the decision alone", "tests": ["test_rec_3_changed_code_is_said"]},
+    {"id": "REC-R4", "rule": "REC-4: A failed or stopped run is saved as failed with its reason and never counts as the current result.", "source": "issue HPH-05, Notes", "allowed": "result 2 was stopped, result 1 is DONE: the hypothesis shows result 1", "refused": "the same story: result 2 stays RUNNING beside result 3", "tests": ["test_rec_4_the_last_result_that_ended_well_counts", "test_two_rounds_keep_rec_1_4_and_7"], "tla": {"model": "recheck", "properties": ["REC_4"], "off": {"Reap": "FALSE"}}},
+    {"id": "REC-R5", "rule": "REC-5: The status of the hypothesis follows its own saved decision rule. If the decision changed, the answer says so first.", "source": "issue HPH-05, Notes", "allowed": "ACCEPTED then REJECTED: the first sentence says that the decision changed", "refused": "the same story: the first sentence is about the code", "tests": ["test_rec_5_a_changed_decision_is_said_first"]},
+    {"id": "REC-R6", "rule": "REC-6: The answer separates the days that are new since the last result from the days both share, where the pipeline can be run for a period; else it says that this is not possible.", "source": "issue HPH-05, Notes", "allowed": "data to 3 January, then to 9 January: 4 January is new, 3 January is shared", "refused": "the same story: 3 January is in both parts, or 4 January in none", "tests": ["test_rec_6_each_day_is_new_or_shared_and_never_both"]},
+    {"id": "REC-R7", "rule": "REC-7: Two runs of the same hypothesis at once: the second stops with a clear message.", "source": "issue HPH-05, Notes", "allowed": "one process tests, a second one asks: the second ends, and one result is saved", "refused": "the same story: two results", "tests": ["test_rec_7_the_second_of_two_does_nothing", "test_two_rounds_keep_rec_1_4_and_7"], "tla": {"model": "recheck", "properties": ["REC_7"], "off": {"Excl": "FALSE"}}},
+    {"id": "REC-R8", "rule": "REC-8: The answer names the way of each source. For a local file the checksum takes the place of the version, and data_to is what the pipeline states and else unknown.", "source": "issue HPH-05, Notes", "allowed": "checksum x then y: the test runs; no stated day: unknown", "refused": "checksum x then y: no newer data", "tests": ["test_rec_8_a_local_file_counts_by_its_checksum"]},
+    {"id": "REC-R9", "rule": "REC-9: If a source is missing, nothing runs and the answer names it.", "source": "issue HPH-05, Notes", "allowed": "one of two files is gone, with --force: nothing runs, and the file is named", "refused": "the same story: the test runs on the other file", "tests": ["test_rec_9_a_missing_source_stops_everything_and_is_named"]}
+  ],
+  "faults": [
+    {"id": "HPH-F1", "file": "../../src/hypo_harness/sqlite_backend.py", "find": "        file.change(missing)\n        file.commit()\n        return copy", "replace": "        file.commit()\n        file.change(missing)\n        return copy", "noticed_by": ["HPH-R1", "runs:upgrade"]},
+    {"id": "HPH-F2", "file": "../../src/hypo_harness/sqlite_backend.py", "find": "        if file.holds_rows():", "replace": "        if not file.holds_rows():", "noticed_by": ["HPH-R1", "runs:upgrade"]},
+    {"id": "REC-F1", "file": "../../src/hypo_harness/results.py", "find": "results.c.number == number, results.c.state == RUNNING)\n                                 .values(**_columns", "replace": "results.c.number == number)\n                                 .values(**_columns", "noticed_by": ["REC-R1", "runs:recheck"]},
+    {"id": "REC-F2", "file": "../../src/hypo_harness/recheck_rules.py", "find": "return old == new and not any(None in stamps for stamps in old.values())", "replace": "return old == new", "noticed_by": ["REC-R2"]},
+    {"id": "REC-F3", "file": "../../src/hypo_harness/recheck_rules.py", "find": "    if changed_code:\n", "replace": "    if changed_code and old == new:\n", "noticed_by": ["REC-R3"]},
+    {"id": "REC-F4", "file": "../../src/hypo_harness/results.py", "find": "            self._reap(conn, hypothesis_id)\n            number", "replace": "            number", "noticed_by": ["REC-R4"]},
+    {"id": "REC-F5", "file": "../../src/hypo_harness/recheck_rules.py", "find": "key=lambda r: r[\"number\"], default=None)", "replace": "key=lambda r: -r[\"number\"], default=None)", "noticed_by": ["REC-R4", "runs:recheck"]},
+    {"id": "REC-F6", "file": "../../src/hypo_harness/recheck_rules.py", "find": "        if old == \"ACCEPTED\":", "replace": "        if old == \"REJECTED\":", "noticed_by": ["REC-R5"]},
+    {"id": "REC-F7", "file": "../../src/hypo_harness/recheck_rules.py", "find": "timedelta(days=1)).isoformat(), None)", "replace": "timedelta(days=2)).isoformat(), None)", "noticed_by": ["REC-R6"]},
+    {"id": "REC-F8", "file": "../../src/hypo_harness/recheck.py", "find": "        if not lock.acquire():", "replace": "        if lock.acquire() is None:", "noticed_by": ["REC-R7", "runs:recheck"]},
+    {"id": "REC-F9", "file": "../../src/hypo_harness/recheck_rules.py", "find": "return (\"sha256\", source[\"sha256\"]) if source.get(\"sha256\") else None", "replace": "return (\"sha256\", bool(source[\"sha256\"])) if source.get(\"sha256\") else None", "noticed_by": ["REC-R8"]},
+    {"id": "REC-F10", "file": "../../src/hypo_harness/recheck_rules.py", "find": "    if missing:\n", "replace": "    if missing and not force:\n", "noticed_by": ["REC-R9"]}
+  ],
+  "assumptions": [
+    {"text": "the system frees the lock of a process when it ends, however it ends", "guard": {"none": "tests/test_recheck_cli.py kills a real recheck and starts another one, on both backends; that suite is not part of this gate"}},
+    {"text": "SQLite takes the open transaction of a dead process back", "guard": {"none": "this is the documented promise of SQLite; the property tests close the connection as the system does"}}
+  ]
+}

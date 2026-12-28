@@ -315,6 +315,10 @@ def find_hypothesis_id_by_title(title: str, db_path: Optional[str] = None) -> Op
     return _newest("title", title, "id", db_path)
 
 
+def find_hypothesis_id_by_report_dir(report_dir: str, db_path: Optional[str] = None) -> Optional[int]:
+    return _newest("report_dir", report_dir, "id", db_path)
+
+
 def status_by_report_dir(report_dir: str, db_path: Optional[str] = None) -> Optional[str]:
     """Status of the newest hypothesis registered for a research folder (used by the audit)."""
     return _newest("report_dir", report_dir, "status", db_path)
@@ -325,6 +329,8 @@ def upsert_hypothesis(title: str, db_path: Optional[str] = None, **fields: Any) 
     existing = find_hypothesis_id_by_title(title, db_path)
     if existing is None:
         return record_hypothesis(title=title, db_path=db_path, **fields)
+    if direct_run:
+        direct_run.before_upsert(existing, db_path)
     update_hypothesis_fields(existing, db_path, **fields)
     return existing
 
@@ -342,7 +348,10 @@ def _add_experiment(conn, hypothesis_id: int, session_id: Optional[str], agent_n
 def record_experiment(hypothesis_id: int, session_id: Optional[str], agent_name: str, code_path: str, duration_seconds: float, metrics: Dict[str, Any],
                       status: str = "SUCCESS", log_output: Optional[str] = None, db_path: Optional[str] = None) -> int:
     with writing(db_path) as conn:
-        return _add_experiment(conn, hypothesis_id, session_id, agent_name, code_path, duration_seconds, metrics, status, log_output)
+        added = _add_experiment(conn, hypothesis_id, session_id, agent_name, code_path, duration_seconds, metrics, status, log_output)
+    if direct_run and status == "SUCCESS":
+        direct_run.after_experiment(hypothesis_id, metrics, db_path)
+    return added
 
 
 def replace_experiments(hypothesis_id: int, session_id: Optional[str], agent_name: str, code_path: str, metrics: Dict[str, Any], status: str = "SUCCESS",
@@ -429,6 +438,15 @@ RECORD_FIELDS = ("title", "statement", "null_hypothesis", "alt_hypothesis", "dom
                  "metric_value", "p_value", "confidence_level", "status", "summary_findings", "report_dir", "pdf_path", "agent_name", "session_id")
 
 
+_OF_A_RESULT = ("status", "metric_name", "metric_value", "p_value", "summary_findings", "report_dir", "pdf_path")
+
+
+def _saved_results(hypothesis_id: int, db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    from .results import saved
+
+    return saved(hypothesis_id, db_path)
+
+
 def build_record(hypothesis: Dict[str, Any], results: Dict[str, Any], code_path: str) -> Dict[str, Any]:
     """Raw record of one study: hypothesis metadata and computed results, with no vectors, ids or timestamps (stable under version control)."""
     h = {k: hypothesis.get(k) for k in RECORD_FIELDS}
@@ -443,9 +461,23 @@ def import_record(record: Dict[str, Any], db_path: Optional[str] = None) -> int:
         raise ValueError(f"unsupported record schema {record.get('schema')!r}; expected {RECORD_SCHEMA!r}")
     h = {k: v for k, v in record["hypothesis"].items() if k in RECORD_FIELDS}
     title = h.pop("title")
+    existing = find_hypothesis_id_by_title(title, db_path)
+    tested = existing is not None and bool(_saved_results(existing, db_path))
+    if tested:                       # the record is of an earlier result: it must not write over what `hph recheck` found since
+        h = {k: v for k, v in h.items() if k not in _OF_A_RESULT}
     hid = upsert_hypothesis(title, db_path=db_path, **h)
     exp = record.get("experiment")
-    if exp:
+    if exp and not tested:
         replace_experiments(hid, h.get("session_id"), h.get("agent_name") or "hypoq-pipeline", exp.get("code_path", ""), exp.get("metrics", {}),
                             status=exp.get("status", "SUCCESS"), db_path=db_path)
     return hid
+
+
+# ------------------------------------------------------------------------------------------------ a pipeline that runs directly saves what it read
+def _direct_run():
+    from . import direct_run as module
+
+    return module.start()
+
+
+direct_run = _direct_run()           # None but in the process of a `code/run_pipeline.py`

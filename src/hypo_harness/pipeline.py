@@ -12,14 +12,31 @@ A pipeline computes its numbers, then calls `finalize(...)` which, in this order
 import json
 import os
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple, Union
 
-from hypo_harness import config
+from hypo_harness import config, track
 from hypo_harness.db import build_record, record_experiment, upsert_hypothesis
 from hypo_harness.report import compile_pdf, decision_badge, write_paper
 
 PROJECT_ROOT = str(config.repo_root())
 VALID_DECISIONS = ("ACCEPTED", "REJECTED", "INCONCLUSIVE")
+
+
+def period() -> Tuple[Optional[str], Optional[str]]:
+    """The days to test on, (first, last) as `YYYY-MM-DD`; None = no limit, as in every ordinary run.
+
+    A pipeline that asks and keeps to the answer lets `hph recheck` look at the new days and at the days both results share apart from each other:
+
+        first, last = period()
+        df = df.filter((pl.lit(first is None) | (pl.col("date") >= pl.lit(first).str.to_date())) & ...)
+
+    The limit is for the days that are tested. Days before them may still be read, for example to fill a rolling window.
+    """
+    if track.active():
+        track.active().period_asked = True
+    if not config.scratch_database():            # somebody runs the pipeline by hand: that is a result, and a result is on all days
+        return None, None
+    return os.environ.get("HPH_PERIOD_FROM") or None, os.environ.get("HPH_PERIOD_TO") or None
 
 
 def finalize(
@@ -43,10 +60,14 @@ def finalize(
     summary_findings: str,
     session_id: str = "sess_hypoq_examples",
     agent_name: str = "hypoq-pipeline",
+    data_to: Union[None, str, Dict[str, str]] = None,
 ) -> int:
+    """`data_to` states up to which day a local file has data: one day, or `{"file name": "YYYY-MM-DD"}`. For a table dth knows it."""
     if decision not in VALID_DECISIONS:
         raise ValueError(f"decision must be one of {VALID_DECISIONS}, got {decision!r}")
     results = {"title": title, "decision": decision, **results}
+    if data_to is not None:
+        results["data_to"] = data_to
     os.makedirs(os.path.join(research_dir, "results"), exist_ok=True)
     with open(os.path.join(research_dir, "results", "empirical_results.json"), "w") as f:
         json.dump(results, f, indent=2, default=str)

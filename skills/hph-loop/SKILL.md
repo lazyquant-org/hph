@@ -22,6 +22,7 @@ Status vocabulary: `ACCEPTED` = H1 supported by the pre-registered test, `REJECT
 - Data comes from dth only (skill `dth`, `references/loading-and-panels.md`): `import dth; dth.load("equity_ohlcv_1d", market=["us"], symbols=["SPY"], start="2015-01-01")`.
   Slow data (macro releases, fundamentals, free float) joins with `join_asof(..., strategy="backward")` on `available_at` after the publication lag (`dth` skill, `references/point-in-time.md`).
   Never add raw data, scripts that download markets, or synthetic rows to this repository. A missing source is a request to dth (`dth` skill, `references/ingest-and-extract.md`).
+- Read **all** data through dth, never a file of your own: only then can `hph recheck --update` test the idea on new days (skill `hph-recheck`). Find the folder of the study from `__file__`.
 - Hypotheses, titles, H0/H1, findings and search queries are English.
 
 ## Steps
@@ -32,6 +33,7 @@ mkdir -p researches/res_NNN_<slug>/{code,figures,results}    # 4. scaffold; copy
 python researches/res_NNN_<slug>/code/run_pipeline.py        # 5-8. computes, writes the paper and registers the study
 hph audit                                                    # must PASS for your folder
 hph list                                                     # shows your hypothesis with its computed status
+hph recheck <id> --every 7d                                  # when the person wants it checked again (skill hph-recheck)
 ```
 Finish `run_pipeline.py` with one call (idempotent):
 ```python

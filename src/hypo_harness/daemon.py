@@ -29,7 +29,7 @@ from pathlib import Path
 from . import config
 
 SOCKET_NAME, PID_NAME, LOG_NAME, SPAWN_NAME = "hph.sock", "hph.pid", "hph.log", "hph.spawn"
-READ_COMMANDS = frozenset({"search", "list", "show", "datasets", "dataset", "reports", "api", "status", "doctor"})
+READ_COMMANDS = frozenset({"search", "list", "show", "history", "datasets", "dataset", "reports", "api", "status", "doctor"})
 DEFAULT_IDLE_SECS = 1800
 SPAWN_BACKOFF_SECS = 30        # after starting a daemon, do not start another for this long (it may still be warming up, or may have failed)
 MAX_LINE = 8 * 1024 * 1024

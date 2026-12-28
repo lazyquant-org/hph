@@ -15,10 +15,13 @@ copies or reformats it. The legacy `data/` folder and the ingestion scripts of t
 | SQL over every table | `dth sql "select ..."`, `dth.sql("...")` (DuckDB, views = table ids) |
 | big tables | skill `hph-chunked-data-exploration` |
 | point-in-time fundamentals | `dth.fundamentals_asof(...)`, `dth` skill `references/point-in-time.md` |
+| up to which day a table has data | `dth dates <table> --json`; `hph recheck` compares it with the last result |
 | a missing or stale table | dth: `dth update <dataset>`, `references/ingest-and-extract.md`, `dth validate` |
 
 `hph datasets` and `hph dataset preview` call `dth api tables` / `dth api rows` (or the `dth` package when it is importable). They never read Parquet themselves, so there is one source of truth.
 Without dth they answer with an explanation (`hph doctor` shows whether `dth` and the lake are reachable).
+
+**In a new study read everything through dth.** A file of your own works too, but then only you can renew it: `hph recheck --update` brings new days for tables of dth alone ([the three ways](docs/CLI_AND_DAEMON.md#hph-recheck-and-hph-history)).
 
 ## 2. Tables by domain (from dth; `hph datasets` lists them live)
 

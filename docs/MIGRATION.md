@@ -16,6 +16,8 @@ On the first command it gets two new tables; before that a copy is saved beside 
 | the research skills in `.agents/skills/` | in `skills/`, with the prefix `hph-`; run `hph install` to get them into your agent. `.agents/skills/` is for developing hph |
 | new studies show up in `git status` | `researches/res_*` is git-ignored, so your own studies stay on your computer |
 
+**Results over time are new.** A hypothesis of version 3.0 keeps its result; its data date and code are shown as `unknown`. The first `hph recheck` saves it as result 1 and copies its files to `researches/<study>/history/001/` before anything runs. Two tables are added for this (`hypothesis_results`, `recheck_schedule`); no existing row changes.
+
 ## From hypoq (v2) to hypo-harness (v3)
 
 | v2 | v3 |

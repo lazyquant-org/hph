@@ -56,6 +56,26 @@ interface Status {
   error?: string;
 }
 
+interface Result {
+  number: number;
+  state: string;
+  reason: string | null;
+  finished_at: string | null;
+  decision: string | null;
+  metric_name: string | null;
+  metric_value: number | null;
+  p_value: number | null;
+  data_to: string;
+  pdf_path: string | null;
+  current: boolean;
+  changes: { decision_changed: boolean | null; code_changed: boolean | null; changed_sources: string[] } | null;
+}
+
+interface History {
+  next_on: string | null;
+  results: Result[];
+}
+
 type Tab = 'hypotheses' | 'datasets' | 'reports';
 
 async function getJson<T>(url: string): Promise<{ data?: T; error?: string }> {
@@ -70,6 +90,59 @@ async function getJson<T>(url: string): Promise<{ data?: T; error?: string }> {
 }
 
 const fmt = (v: unknown) => (v === null || v === undefined ? '' : typeof v === 'number' ? String(Math.round(v * 1e6) / 1e6) : String(v));
+
+const whatChanged = (c: Result['changes']) => {
+  if (!c) return '';
+  const said = [c.decision_changed ? 'decision changed' : 'same decision'];
+  if (c.code_changed) said.push('code changed: not comparable');
+  if (c.code_changed === null) said.push('earlier code unknown');
+  if (c.changed_sources.length) said.push(`new data: ${c.changed_sources.join(', ')}`);
+  return said.join('; ');
+};
+
+/** Every result of one hypothesis, asked for when somebody opens it. */
+function ResultsOverTime({ id, onPdf }: { id: number; onPdf: (path: string) => void }) {
+  const [history, setHistory] = useState<History | null>(null);
+  const [error, setError] = useState('');
+
+  const open = async (isOpen: boolean) => {
+    if (!isOpen || history) return;
+    const r = await getJson<History>(`/api/history?id=${id}`);
+    if (r.data) setHistory(r.data);
+    setError(r.data ? '' : r.error || 'no answer');
+  };
+
+  return (
+    <details style={{ marginTop: 10 }} onToggle={(e) => open(e.currentTarget.open)}>
+      <summary style={{ cursor: 'pointer' }}>Results over time</summary>
+      {error && <div className="err">{error}</div>}
+      {history && (
+        <>
+          {history.next_on && <p className="hint">Next check on {history.next_on}</p>}
+          <div className="scroll">
+            <table className="t">
+              <thead><tr><th>result</th><th>tested</th><th>data to</th><th>decision</th><th>metric</th><th>p</th><th>against the result before</th><th>paper</th></tr></thead>
+              <tbody>
+                {history.results.map((r) => (
+                  <tr key={r.number}>
+                    <td>{r.number}{r.current ? ' (current)' : ''}</td>
+                    <td>{(r.finished_at || '').slice(0, 10)}</td>
+                    <td>{r.state === 'DONE' ? r.data_to : ''}</td>
+                    <td>{r.decision ? <span className={`badge ${r.decision}`}>{r.decision}</span> : `${r.state}: ${r.reason || ''}`}</td>
+                    <td>{r.metric_name ? `${r.metric_name} = ${fmt(r.metric_value)}` : ''}</td>
+                    <td>{fmt(r.p_value)}</td>
+                    <td>{whatChanged(r.changes)}</td>
+                    <td>{r.pdf_path && <button className="btn" onClick={() => onPdf(r.pdf_path as string)}>PDF</button>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </details>
+  );
+}
 
 export default function HomePage() {
   const [tab, setTab] = useState<Tab>('hypotheses');
@@ -201,6 +274,7 @@ export default function HomePage() {
               {h.pdf_path && (
                 <button className="btn" style={{ marginTop: 10 }} onClick={() => { setPdf(h.pdf_path); setTab('reports'); }}>Open manuscript</button>
               )}
+              <ResultsOverTime key={`${h.id}-${h.status}`} id={h.id} onPdf={(path) => { setPdf(path); setTab('reports'); }} />
             </article>
           ))}
         </section>

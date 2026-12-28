@@ -60,7 +60,8 @@ IDEA -> DEDUP (`hph search "<english query>"`; translate any non-English topic i
 5. Market, macro, fundamental and event data come from dth (command `dth`, its own skill): find it with `hph datasets` / `dth find`, read it with
    the Python package `dth`, so that `hph recheck` can test the study again on newer data. Never download or copy raw data into this repository, never use synthetic rows.
 6. Folder layout: `code/run_pipeline.py`, `results/empirical_results.json`, `figures/`, `main.tex`, `main.pdf`, `references.bib`.
-7. The pipeline must be re-runnable end-to-end and idempotent (`finalize` uses `upsert_hypothesis`).
+7. The pipeline must be re-runnable end-to-end and idempotent (`finalize` uses `upsert_hypothesis`), and must find its folder from its own `__file__`:
+   `hph recheck` runs it in a copy.
 
 ## Available tables of dth ({n_datasets})
 {datasets}
@@ -307,11 +308,26 @@ def audit_research(research_dir: str, db_path: Optional[str] = None) -> Dict[str
     except Exception as exc:  # postgres or locked database: report instead of crashing the audit
         problems.append(f"database check skipped: {config.scrub(str(exc))}")
     else:
+        rechecked = _decision_of_last_test(rel, db_path) if status else None
         if status is None:
             problems.append("no hypothesis row with this report_dir in the database (run `hph db-import`)")
-        elif decision and status != decision:
-            problems.append(f"database status {status} != results JSON decision {decision}")
+        elif (rechecked or decision) and status != (rechecked or decision):
+            problems.append(f"database status {status} != results JSON decision {rechecked or decision}")
     return {"research": rel, "ok": not problems, "problems": problems, "decision": decision}
+
+
+def _decision_of_last_test(report_dir: str, db_path: Optional[str]) -> Optional[str]:
+    """The decision in the results JSON of the current result when `hph recheck` found it: its files are in the history of the study."""
+    from hypo_harness.db import find_hypothesis_id_by_report_dir
+    from hypo_harness.recheck_rules import current
+    from hypo_harness.results import saved
+
+    now = current(saved(find_hypothesis_id_by_report_dir(report_dir, db_path), db_path))
+    try:
+        with open(os.path.join(REPO_ROOT, now["result_dir"], "results", "empirical_results.json"), encoding="utf-8") as f:
+            return json.load(f).get("decision")
+    except (TypeError, OSError, ValueError):
+        return None
 
 
 def print_audit(reports: List[Dict[str, Any]]) -> None:

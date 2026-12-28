@@ -19,6 +19,9 @@ hph doctor | status                          is everything in place? database, v
 hph search "<english query>" [--limit N] [--domain D] [--status S] [--json]    semantic + keyword search (English only: translate first)
 hph list [--status S] [--domain D] [--json]  hypotheses            hph show ID [--json]   one hypothesis in full
 hph audit                                    research integrity audit of researches/*
+hph recheck ID [--update] [--force]          the same test again on the data of today; --update lets dth load new days first
+hph recheck ID --on 2027-01-04 | --every 7d | --on none    the day to look again        hph recheck --due [--update]   all whose day has come
+hph history ID [--json]                      every result of a hypothesis with its data dates and what changed
 hph db-import | db-migrate [--force] | db-export    load records into the database | re-embed after a model change | back-fill records
 hph run --agents claude,codex --topic "..." [--execute]    launch the agent CLIs on a protocol prompt
 hph datasets [--domain D] [--json]           tables of dth                     hph dataset preview TABLE [--market M] [--limit N] [--json]
@@ -57,6 +60,17 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--limit", type=int, default=100)
     s.add_argument("--json", action="store_true")
     s = add("show", "one hypothesis in full")
+    s.add_argument("id", type=int)
+    s.add_argument("--json", action="store_true")
+    s = add("recheck", "test a saved hypothesis again on newer data; the earlier results stay as they are")
+    s.add_argument("id", type=int, nargs="?")
+    s.add_argument("--due", action="store_true", help="every hypothesis whose day has come (hph has no scheduler: a person or the agent harness runs this)")
+    s.add_argument("--update", action="store_true", help="first `dth update` of the tables this study reads")
+    s.add_argument("--force", action="store_true", help="also when code, tables and versions are those of the last result")
+    s.add_argument("--on", metavar="YYYY-MM-DD", help="set the day to look again (`none` clears it); runs nothing")
+    s.add_argument("--every", metavar="7d", help="look again every so many days (7d) or weeks (2w); runs nothing")
+    s.add_argument("--json", action="store_true")
+    s = add("history", "every result of a hypothesis: number, time, data dates, decision and what changed")
     s.add_argument("id", type=int)
     s.add_argument("--json", action="store_true")
     add("audit", "research integrity audit: code, results JSON, PDF and database must agree")
@@ -233,6 +247,125 @@ def cmd_show(a) -> int:
     return _result(api.call("hypothesis", {"id": a.id}), a.json, show)
 
 
+def cmd_recheck(a) -> int:
+    from . import recheck
+    from .results import Results
+
+    def wrong(text: str) -> int:
+        print(f"hph recheck: {text}", file=sys.stderr)
+        return 2
+
+    if a.due == (a.id is not None):
+        return wrong("give the id of one hypothesis, or --due")
+    if a.on or a.every:
+        if a.due or a.update or a.force:
+            return wrong("--on and --every set the day and run nothing: they go with an id alone")
+        return _set_day(a, Results(), wrong)
+    recheck.end_on_signals()
+    one = recheck.Recheck(Results(), say=lambda text: print(f"hph: {text}", file=sys.stderr, flush=True))
+    try:
+        if not a.due:
+            answer = one.run(a.id, a.update, a.force)
+            _json(answer) if a.json else _show_answer(answer)
+            return 0 if answer["outcome"] in recheck.GOOD else 1
+        answers = one.run_due(a.update, a.force)
+    except (KeyboardInterrupt, recheck.Stopped):
+        print("hph recheck: stopped; the test is saved as failed and the earlier result still counts", file=sys.stderr)
+        return 130
+    if a.json:
+        _json({"checked": len(answers), "answers": answers})
+    elif not answers:
+        _p("No hypothesis is due.")
+    else:
+        for answer in answers:
+            _show_answer(answer)
+            _p("")
+    return 0 if all(x["outcome"] in recheck.GOOD for x in answers) else 1
+
+
+def _set_day(a, store, wrong) -> int:
+    from datetime import date, timedelta
+
+    from .recheck_rules import day, days_of
+
+    try:
+        every = days_of(a.every) if a.every else None
+    except ValueError as exc:
+        return wrong(str(exc))
+    if a.on and a.on != "none" and day(a.on) != a.on:
+        return wrong(f"--on wants a day as YYYY-MM-DD, or none, got {a.on!r}")
+    if a.on == "none" and every:
+        return wrong("--on none clears the day, so it does not go with --every")
+    if store.hypothesis(a.id) is None:
+        raise ValueError(f"no hypothesis with id {a.id}")
+    on = None if a.on == "none" else a.on or (date.today() + timedelta(days=every)).isoformat()
+    store.set_schedule(a.id, on, every)
+    text = f"Hypothesis #{a.id} is due on {on}" + (f", then every {every} days" if every else "") + ". Run `hph recheck --due` on that day or later." if on else f"Hypothesis #{a.id} has no day to look again."
+    if a.json:
+        _json({"hypothesis": a.id, "outcome": "scheduled", "message": text, "next_on": on, "every_days": every})
+    else:
+        _p(text)
+    return 0
+
+
+def _source_line(s: dict) -> str:
+    name = s["path"] if s["way"] == "local file" else s["table"] + (f" ({s['market']})" if s["market"] else "") + (f", {s['path']}" if s["path"] else "")
+    if "data_to" not in s:
+        return f"{name}: {s['way']}"
+    mark = f"version {s['version']}" if s["version"] is not None else (f"checksum {s['sha256'][:12]}" if s["sha256"] else "version unknown")
+    return f"{name}: {s['way']}, data to {s['data_to'] or 'no time'}, {mark}"
+
+
+def _numbers(r: dict) -> str:
+    return f"{r['decision']}  {r['metric_name']} = {_fmt(r['metric_value'], 20) or '-'}, p = {_fmt(r['p_value'], 20) or '-'}"
+
+
+def _show_days(days: dict | None) -> None:
+    if not days:
+        return
+    if not days["possible"]:
+        _p(f"new days   : not looked at apart: {days['reason']}")
+        return
+    for key, text in (("shared", f"days to {days['shared_to']} (both results)"), ("new", f"days from {days['new_from']} (new)")):
+        _p(f"{text}: " + (f"no result: {days[key]['failed']}" if "failed" in days[key] else _numbers(days[key])))
+
+
+def _show_answer(a: dict) -> None:
+    _p(f"#{a['hypothesis']} {a['title']}\n{a['message']}")
+    for name in ("previous", "result"):
+        if a[name] and a["outcome"] == "tested":
+            _p(f"{name:<11}: result {a[name]['number']}, data to {a[name]['data_to']}: {_numbers(a[name])}")
+    _show_days(a["days"])
+    for s in a["sources"]:
+        _p(f"source     : {_source_line(s)}")
+    for note in a["notes"]:
+        _p(f"note       : {note}")
+    if a["next_on"]:
+        _p(f"next check : {a['next_on']}")
+
+
+def cmd_history(a) -> int:
+    from . import api
+
+    def show(h):
+        _p(f"#{h['hypothesis']} {h['title']}\nstatus {h['status']}" + (f", next check on {h['next_on']}" if h["next_on"] else "") + "\n")
+        for r in h["results"]:
+            when = str(r["finished_at"] or r["started_at"] or "")[:16].replace("T", " ")
+            _p(f"result {r['number']}{' (current)' if r['current'] else ''}  {when}  " + (_numbers(r) if r["state"] == "DONE" else f"{r['state']}: {r['reason']}"))
+            if r["state"] != "DONE":
+                continue
+            _p(f"  data to {r['data_to']}" + ("; sources unknown" if r["sources"] == "unknown" else ""))
+            for s in r["sources"] if r["sources"] != "unknown" else []:
+                _p(f"    {_source_line(s)}")
+            c = r["changes"]
+            if c:
+                code = {True: "the code changed: not comparable", False: "the same code", None: "code of one of them unknown"}[c["code_changed"]]
+                _p(f"  against result {c['compared_with']}: decision {'CHANGED' if c['decision_changed'] else 'the same'}; {code}; new data in {', '.join(c['changed_sources']) or 'nothing'}")
+                _show_days(c["days"])
+
+    return _result(api.call("history", {"id": a.id}), a.json, show)
+
+
 def cmd_audit(a) -> int:
     from .harness import audit_research, list_research_dirs, print_audit
 
@@ -287,11 +420,17 @@ def cmd_db_migrate(a) -> int:
 def cmd_db_export(a) -> int:
     from . import db
 
+    from .study_files import same_content
+
     root, n = config.repo_root(), 0
     for h in db.list_hypotheses(limit=100000):
         rd = h.get("report_dir") or ""
         results_path = root / rd / "results" / "empirical_results.json"
         if not rd.startswith("researches/") or not results_path.is_file():
+            continue
+        kept = next((r for r in reversed(db._saved_results(h["id"])) if r["state"] == "DONE"), None)
+        if kept and not same_content(str(results_path), str(root / (kept["result_dir"] or "") / "results" / "empirical_results.json")):
+            _p(f"  kept  {rd}/results/hypothesis_record.json: it is of an earlier result (hph history {h['id']})")
             continue
         record = db.build_record(h, json.loads(results_path.read_text(encoding="utf-8")), f"{rd}/code/run_pipeline.py")
         (root / rd / "results" / "hypothesis_record.json").write_text(json.dumps(record, indent=2, default=str) + "\n", encoding="utf-8")
@@ -378,7 +517,7 @@ def cmd_uninstall(a) -> int:
     return install.uninstall(a.agent, a.yes, a.dry_run)
 
 
-COMMANDS = {"status": cmd_status, "doctor": cmd_doctor, "search": cmd_search, "list": cmd_list, "show": cmd_show, "audit": cmd_audit,
+COMMANDS = {"status": cmd_status, "doctor": cmd_doctor, "search": cmd_search, "list": cmd_list, "show": cmd_show, "recheck": cmd_recheck, "history": cmd_history, "audit": cmd_audit,
             "db-import": cmd_db_import, "db-migrate": cmd_db_migrate, "db-export": cmd_db_export, "run": cmd_run, "datasets": cmd_datasets,
             "dataset": cmd_dataset, "reports": cmd_reports, "api": cmd_api, "web": cmd_web, "daemon": cmd_daemon, "install": cmd_install,
             "uninstall": cmd_uninstall}

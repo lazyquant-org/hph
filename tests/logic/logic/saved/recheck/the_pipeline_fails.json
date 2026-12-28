@@ -1,0 +1,1 @@
+[{"event":"lock","process":"p1","ok":true},{"event":"begin","process":"p1","number":2},{"event":"fail","process":"p1","number":2,"ok":true},{"event":"release","process":"p1"},{"event":"lock","process":"p2","ok":true},{"event":"begin","process":"p2","number":3},{"event":"finish","process":"p2","number":3,"ok":true,"shown":3},{"event":"release","process":"p2"}]
