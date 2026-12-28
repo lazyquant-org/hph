@@ -163,8 +163,6 @@ def test_docker_build_installs_dth_by_default():
     assert f'ARG DTH_SPEC="{DTH_ARCHIVE}"' in _repo_file("Dockerfile")
     compose = _repo_file("docker-compose.yml")
     assert "DTH_SPEC: ${DTH_SPEC-${DATA_HARNESS_SPEC-" + DTH_ARCHIVE + "}}" in compose          # an empty value builds an image without dth
-    assert "DTH_HOME: /var/lib/hph/dth" in compose
-    assert "${DTH_HOME:-${DH_HOME:-${HOME}/.cache/equitysi-dh}}:/var/lib/hph/dth:ro" in compose
     assert "DTH_SPEC=" + DTH_ARCHIVE in _repo_file(".env.example")
 
 
@@ -197,7 +195,10 @@ def test_dth_is_looked_for_first_then_the_older_dh(tmp_path, monkeypatch):
 def test_older_variables_and_the_older_place_of_the_lake_are_still_read(tmp_path, monkeypatch):
     home = tmp_path / "home"
     assert config.dth_home() == home / ".lazyquant" / "dth"
-    (home / ".cache" / "equitysi-dh").mkdir(parents=True)
+    (home / ".cache" / "equitysi-dh" / "data").mkdir(parents=True)
+    (home / ".cache" / "equitysi-dh" / "run").mkdir()
+    assert config.dth_home() == home / ".lazyquant" / "dth"                       # the folder is there, but it holds no lake
+    (home / ".cache" / "equitysi-dh" / "data" / "market").mkdir()
     assert config.dth_home() == home / ".cache" / "equitysi-dh"
     monkeypatch.setenv("DH_HOME", str(tmp_path / "older"))
     assert config.dth_home() == tmp_path / "older"

@@ -71,11 +71,12 @@ DATABASE_BACKEND=postgres POSTGRES_PASSWORD=... hph db-import
 | `NEXT_PUBLIC_DTH_URL` | `http://dth.equitysi.local` | link to the dashboard of dth in the status bar (older: `NEXT_PUBLIC_DH_URL`) |
 | `DTH_SPEC` | the source archive of `lazyquant-org/dth` | build-time only: what the Docker image installs to get `dth` (see `docs/DEPLOY_TRAEFIK.md`; older: `DATA_HARNESS_SPEC`) |
 | `DTH_BIN` | `dth` on `PATH`, else the older `dh` | which command to ask for data (older: `DH_BIN`) |
-| `DTH_HOME` | `~/.cache/equitysi-dh` when it is there, else `~/.lazyquant/dth` | the folder of the lake, read only (older: `DH_HOME`) |
+| `DTH_HOME` | `~/.cache/equitysi-dh` when it holds a lake, else `~/.lazyquant/dth` | the folder of the lake, read only (older: `DH_HOME`). dth has the same rule |
+| `DTH_OLD_LAKE` | set by `make up` | Docker only: `~/.cache/equitysi-dh` when it is there ([`DEPLOY_TRAEFIK.md`](DEPLOY_TRAEFIK.md)) |
 | `HPH_ROOT` | the checkout | folder that holds `researches/`, `templates/`, `skills/` |
 | `HPH_PYTHON` | the Python the study was saved with | the Python that `hph recheck` runs a pipeline with |
 | `HPH_DEBUG` | (unset) | `1` prints the traceback of an unexpected error |
 | `HPH_AGENT_CMD_<NAME>` | built in | command template of one agent CLI for `hph run --execute` (`{prompt_file}`, `{root}`); legacy `HYPOQ_AGENT_CMD_<NAME>` still works |
-| `TECTONIC_BIN` | `tectonic` on `PATH` | LaTeX engine for the paper |
+| `TECTONIC_BIN` | `tectonic` on `PATH` | LaTeX engine for the paper. Its first run on a computer takes minutes: it loads its files once |
 | `ANYMD_BIN` | `anymd` on `PATH` | PDF-to-Markdown helper |
 | `HPH_TRAEFIK_HOST` / `_NETWORK` / `_ENTRYPOINT` | `hph.equitysi.local` / `traefik-network` / `web` | see [`DEPLOY_TRAEFIK.md`](DEPLOY_TRAEFIK.md) |

@@ -16,6 +16,7 @@ hph search "<english query>"       # semantic + keyword search of past hypothese
 hph list [--status ACCEPTED]       # hypotheses            hph show 14   # one in full
 hph recheck 14 --update            # the same test on newer data    hph history 14   # all its results  -> skill hph-recheck
 hph datasets [--domain macro]      # tables of dth        hph dataset preview <table> --market us --limit 5
+uv run --no-sync python researches/<folder>/code/run_pipeline.py      # runs a study, in the checkout; a bare `python` has no hph and no dth
 hph audit                          # integrity audit of researches/*  (must pass before you finish)
 hph db-import                      # load researches/*/results/hypothesis_record.json into the database and embed them
 hph reports                        # compiled PDFs            hph api <endpoint> '{"k":"v"}'   # JSON for UIs
@@ -32,7 +33,7 @@ Add `--json` to any read command for machine output. `HPH_NO_DAEMON=1` disables 
 | test a saved hypothesis again, on a day, or all that are due; see all its results | `hph-recheck` |
 | find, load or understand data | `dth` skill -> `references/catalog-and-validation.md`, `references/loading-and-panels.md`, `references/point-in-time.md`, `references/domains/<group>.md` |
 | choose and compute a metric or test | `hph-hypothesis-testing-stats` |
-| ML / deep learning / RL pipeline | `hph-ml-dl-rl-modeling` (needs `uv sync --extra research` for torch) |
+| ML / deep learning / RL pipeline | `hph-ml-dl-rl-modeling` (needs `uv sync --inexact --extra research` for torch) |
 | econometrics, event studies, factors, macro, crypto | `hph-global-macro-cross-asset`, `hph-world-data-taxonomy-modeling`, `hph-global-equity-factor-modeling`, `hph-crypto-quantitative-modeling`, `hph-vip-sentiment-event-studies` |
 | find tables, read large ones, build event features | `hph-data-discovery`, `hph-chunked-data-exploration`, `hph-data-explore-pit-builder`, `hph-polars-fast-data` |
 | read the literature | `hph-arxiv-paper-search`, `hph-paper-pdf-to-md` |
@@ -47,5 +48,5 @@ Add `--json` to any read command for machine output. `HPH_NO_DAEMON=1` disables 
 6. **The `hypo_harness/` package, `scripts/` and `web/` are frozen during research.** Study logic lives in the study's own `run_pipeline.py`.
 
 ## If something is not installed
-`hph doctor` says what. Install: `make install` in the checkout (command, skills, database), see <https://github.com/lazyquant-org/hph/blob/main/INSTALL.md>; data: `dth doctor`.
+`hph doctor` says what, with the command that repairs it. A study that ends with `No module named 'dth'`: `make dth` in the checkout. Install: `make install` in the checkout (command, skills, database), see <https://github.com/lazyquant-org/hph/blob/main/INSTALL.md>; data: `dth doctor`.
 The database is configured by `DATABASE_BACKEND` (`sqlite` default, `postgres`), `DATABASE_DSN` or `DATABASE_DIR` / `POSTGRES_*`; `hph doctor` says which file or server is used.

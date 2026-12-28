@@ -30,11 +30,29 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-lazyquant}
       HPH_EMBEDDING_MODEL: ${HPH_EMBEDDING_MODEL:-BAAI/bge-small-en-v1.5}
       NEXT_PUBLIC_DTH_URL: ${NEXT_PUBLIC_DTH_URL:-${NEXT_PUBLIC_DH_URL:-http://dth.equitysi.local}}
-      DTH_HOME: /var/lib/hph/dth
+      # the lake is chosen as on the host: one that DTH_HOME (older: DH_HOME) names, else the older place when it holds a lake, else ~/.lazyquant/dth
+      DTH_HOME: ${DTH_HOME:+/var/lib/hph/.lazyquant/dth}
+      DH_HOME: ${DH_HOME:+/var/lib/hph/.lazyquant/dth}
     volumes:
-      - ${HOME}/.cache/equitysi-hph:/var/lib/hph/.cache/equitysi-hph:rw
-      - ${DATABASE_DIR:-${HOME}/.lazyquant/db}:/var/lib/hph/.lazyquant/db:rw
-      - ${DTH_HOME:-${DH_HOME:-${HOME}/.cache/equitysi-dh}}:/var/lib/hph/dth:ro
+      # a folder of the host that is not there is an error: Docker would make it as root. `make up` makes the ones it needs
+      - type: bind
+        source: ${HOME}/.cache/equitysi-hph
+        target: /var/lib/hph/.cache/equitysi-hph
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${DATABASE_DIR:-${HOME}/.lazyquant/db}
+        target: /var/lib/hph/.lazyquant/db
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${DTH_HOME:-${DH_HOME:-${HOME}/.lazyquant/dth}}
+        target: /var/lib/hph/.lazyquant/dth
+        read_only: true
+        bind:
+          create_host_path: false
+      # the lake of an earlier version: `make up` sets DTH_OLD_LAKE when the folder is there; else an empty volume, and nothing of the host
+      - ${DTH_OLD_LAKE:-no-old-lake}:/var/lib/hph/.cache/equitysi-dh:ro
       - ./researches:/app/researches:ro
       - ./templates:/app/templates:ro
     healthcheck:
@@ -66,3 +84,4 @@ services:
 
 volumes:
   postgres_data:
+  no-old-lake:

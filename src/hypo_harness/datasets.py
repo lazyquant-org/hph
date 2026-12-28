@@ -29,8 +29,8 @@ def dth_executable() -> str | None:
         explicit = os.environ.get(name, "").strip()
         if explicit:
             return explicit if os.access(explicit, os.X_OK) else None
-    beside = os.path.join(os.path.dirname(sys.executable), "dth")         # the package dth is installed in this environment
-    return shutil.which("dth") or shutil.which("dh") or (beside if os.access(beside, os.X_OK) else None)
+    environments = (os.path.dirname(sys.executable), str(config.repo_root() / ".venv" / "bin"))      # `make install` puts dth into the one that runs a study
+    return shutil.which("dth") or shutil.which("dh") or next((f for f in (os.path.join(e, "dth") for e in environments) if os.access(f, os.X_OK)), None)
 
 
 def _in_process():

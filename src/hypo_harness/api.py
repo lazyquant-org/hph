@@ -83,6 +83,10 @@ def status_info(deep: bool = False) -> dict[str, Any]:
     if deep and lake["available"]:
         res = datasets.call("health", {})
         lake["health"] = res.get("data") if res.get("ok") else {"error": res.get("error")}
+    if deep:
+        from . import dth_package
+
+        info["study"], info["tectonic"] = dth_package.state(), config.tectonic()
     info["dth_url"] = config.dth_url()
     info["data_harness"] = {**lake, "dh_command": lake["command"]}         # the older names of both keys, for a script written before 3.1
     info["dh_url"] = info["dth_url"]

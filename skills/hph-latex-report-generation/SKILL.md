@@ -39,6 +39,7 @@ Compile with zero manual configuration using Tectonic:
 ```bash
 tectonic main.tex
 ```
+`finalize(...)` does this for a study. The first paper on a new computer takes minutes, because Tectonic loads its files once. No Tectonic: `hph doctor` says the command that installs it.
 
 ## Python Helper: Exporting Polars DataFrames to LaTeX Tables
 ```python

@@ -15,7 +15,7 @@ sys.path.insert(0, ROOT)
 CONFIG_ENV = ("DATABASE_BACKEND", "DATABASE_DSN", "DATABASE_URL", "DATABASE_DIR", "SQLITE_PATH", "HYPOQ_DB", "POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_USER",
               "POSTGRES_PASSWORD", "POSTGRES_DB", "POSTGRES_SSLMODE", "PGPASSWORD", "HPH_EMBEDDING_MODEL", "HPH_ROOT", "HPH_RUN_DIR", "HPH_DAEMON_IDLE_SECS",
               "DTH_BIN", "DTH_HOME", "DH_BIN", "DH_HOME", "NEXT_PUBLIC_DTH_URL", "NEXT_PUBLIC_DH_URL", "HPH_HOST", "HPH_PORT", "HPH_DEBUG",
-              "HPH_PYTHON", "HPH_SCRATCH_DSN", "HPH_PERIOD_FROM", "HPH_PERIOD_TO")
+              "DTH_OLD_LAKE", "TECTONIC_BIN", "HPH_PYTHON", "HPH_SCRATCH_DSN", "HPH_PERIOD_FROM", "HPH_PERIOD_TO")
 
 
 def pytest_configure(config):
@@ -32,6 +32,8 @@ def hph_env(tmp_path, monkeypatch):
     monkeypatch.setenv("HPH_HOME", str(tmp_path / "hph-home"))
     monkeypatch.setenv("HPH_NO_DAEMON", "1")
     monkeypatch.setenv("DTH_BIN", str(tmp_path / "no-such-dth"))      # dth is absent unless a test installs a stand-in
+    for name in ("dth", "data_harness"):                              # also when `make install` has put the real package into this environment
+        monkeypatch.setitem(sys.modules, name, None)
     import hypo_harness.db as db
 
     db.close_pool()
