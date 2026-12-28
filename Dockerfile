@@ -32,6 +32,7 @@ RUN if [ -n "$DTH_SPEC" ]; then uv pip install "$DTH_SPEC"; fi
 FROM python:3.12-slim-bookworm AS runtime
 COPY --from=node:22-bookworm-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=py /opt/hph /opt/hph
+# HOSTNAME and HPH_HOST are the address inside the container: publish the port on 127.0.0.1 to keep the dashboard on this computer, as docker-compose.yml does
 ENV PATH=/opt/hph/bin:$PATH \
     NODE_ENV=production \
     HPH_BIN=/opt/hph/bin/hph \
@@ -40,7 +41,8 @@ ENV PATH=/opt/hph/bin:$PATH \
     HPH_NO_DAEMON=1 \
     HPH_PORT=9877 \
     PORT=9877 \
-    HOSTNAME=0.0.0.0
+    HOSTNAME=0.0.0.0 \
+    HPH_HOST=0.0.0.0
 RUN useradd --no-create-home --home-dir /var/lib/hph --uid 1000 hph && mkdir -p /app /var/lib/hph/.lazyquant/dth /var/lib/hph/.cache/equitysi-dh && install -d -m 0700 /var/lib/hph/.cache/equitysi-hph /var/lib/hph/.lazyquant/db \
     && chown -R hph:hph /app /var/lib/hph
 WORKDIR /app
