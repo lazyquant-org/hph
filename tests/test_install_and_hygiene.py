@@ -138,8 +138,8 @@ def test_the_package_comes_from_the_clone_of_the_command(place, capfd):
     place.install("--editable", str(place.clone))
     assert place.run() == 0 and place.loads() == ["clone", str(place.clone / "src" / "dth" / "__init__.py")]
     assert str(place.clone) in capfd.readouterr().out
-    (place.clone / "src" / "dth" / "__init__.py").write_text("load = 'newer'\ndef main(): pass\n")          # `git pull` in the clone reaches both
-    assert place.loads()[0] == "newer" and dth_package.state()["same"] is True
+    (place.clone / "src" / "dth" / "__init__.py").write_text("load = 'a newer one'\ndef main(): pass\n")    # `git pull` in the clone reaches both
+    assert place.loads()[0] == "a newer one" and dth_package.state()["same"] is True
 
 
 def test_the_package_follows_a_command_that_was_installed_from_an_archive(place, tmp_path):

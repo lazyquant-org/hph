@@ -98,6 +98,10 @@ def test_skl_4_the_commands_of_install_md_are_the_real_ones():
             assert argv[1:] in (["clone", "https://github.com/lazyquant-org/hph.git"], ["pull", "--ff-only"]), argv
         elif argv[0] == "cd":
             assert argv[1:] == ["hph"]
+        elif argv[0] in ("mkdir", "curl"):                       # Tectonic, as its own page installs it
+            assert " ".join(argv) in ("mkdir -p ~/.local/bin && cd ~/.local/bin", "curl --proto =https --tlsv1.2 -fsSL https://drop-sh.fullyjustified.net | sh"), argv
+        elif argv[:2] == ["uv", "run"]:
+            assert argv[2:] == ["--no-sync", "python", "researches/res_NNN_<slug>/code/run_pipeline.py"], argv
         else:
             assert argv == ["uv", "tool", "uninstall", project], argv
     assert {"hph", "make", "git", "uv"} <= seen
