@@ -11,6 +11,7 @@ from typing import Dict, Optional
 from . import config
 
 TECTONIC = config.tectonic() or "tectonic"
+FIRST_PAPER_SECS = 1800          # a later paper takes seconds
 
 _PREAMBLE = r"""\documentclass{article}
 \usepackage[utf8]{inputenc}
@@ -72,12 +73,16 @@ def write_paper(
 
 def compile_pdf(research_dir: str) -> Optional[str]:
     """Compiles main.tex with Tectonic; returns the PDF path or None if compilation failed."""
+    print("[report] building main.pdf (the first paper on a computer takes minutes: Tectonic loads its files once)", flush=True)
     try:
         proc = subprocess.run(
-            [TECTONIC, "main.tex"], cwd=research_dir, capture_output=True, text=True, timeout=300
+            [TECTONIC, "main.tex"], cwd=research_dir, capture_output=True, text=True, timeout=FIRST_PAPER_SECS
         )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        print(f"[report] tectonic unavailable: {exc}")
+    except subprocess.TimeoutExpired:
+        print("[report] tectonic did not end in time; what it has loaded is kept, so run the pipeline again")
+        return None
+    except OSError as exc:
+        print(f"[report] tectonic does not start: {exc}. `hph doctor` says the command that installs it")
         return None
     if proc.returncode != 0:
         print(proc.stderr[-1500:])

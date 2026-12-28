@@ -35,8 +35,8 @@ install:
 	@command -v $(UV) >/dev/null 2>&1 || { echo "uv not found, installing uv..."; curl -LsSf https://astral.sh/uv/install.sh | sh; }
 	$(UV) sync --inexact
 	$(UV) tool install --editable --force .
-	$(HPH) install
-	$(HPH) db-import
+	$(UV) run hph install
+	$(UV) run hph db-import
 	@$(MAKE) --no-print-directory dth
 	@echo ">>> hph is ready: hph doctor | hph search \"<english query>\" | make up"
 
