@@ -1,5 +1,7 @@
 """HPH-R1 and HPH-R2: a database written by version 3.0.0 is opened, searched and extended, and nothing in it is lost."""
+import base64
 import glob
+import hashlib
 import json
 import os
 import shutil
@@ -9,6 +11,7 @@ import stat
 import subprocess
 import sys
 
+import numpy as np
 import pytest
 
 import version_3_0_0 as old
@@ -17,6 +20,7 @@ from hypo_harness import __version__, db, sqlite_backend
 
 ROOT = os.path.dirname(HERE)
 GOLDEN = json.load(open(os.path.join(HERE, "golden", "search_order_3_0_0.json"), encoding="utf-8"))
+VECTORS = json.load(open(os.path.join(HERE, "golden", "model_vectors_3_0_0.json"), encoding="utf-8"))
 OLD_TABLES = ("sessions", "hypotheses", "experiments", "hypothesis_embeddings")
 NEW_TABLES = {"hypothesis_results", "recheck_schedule"}
 
@@ -239,12 +243,40 @@ def test_hph_r2_search_order_is_the_one_of_3_0_0(any_dsn):
         _same(_order(any_dsn, query), wanted)
 
 
-@pytest.mark.real_model
-def test_hph_r2_search_order_is_the_one_of_3_0_0_with_the_real_model(any_dsn):
+def _vector_of_3_0_0(kind):
+    """The model gives other last digits on another processor, enough to swap two studies that are nearly as close. So the order is checked with the vectors
+    that the real model gave when version 3.0.0 wrote the order down; a text that is not among them is a KeyError."""
+    return lambda text: np.frombuffer(base64.b64decode(VECTORS[hashlib.sha256(f"{kind}:{text}".encode()).hexdigest()[:16]]), dtype="<f4")
+
+
+def test_hph_r2_search_order_is_the_one_of_3_0_0_with_the_vectors_of_the_real_model(any_dsn, monkeypatch):
+    monkeypatch.setattr(db, "get_embedding", _vector_of_3_0_0("document"))
+    monkeypatch.setattr(db, "get_query_embedding", _vector_of_3_0_0("query"))
+    monkeypatch.setattr(db, "get_model_id", lambda: "recorded:bge-small-en-v1.5")
     _load_studies(any_dsn)
     kind = "sqlite" if any_dsn.startswith("sqlite") else "postgres"
     for query, wanted in zip(GOLDEN["queries"], GOLDEN["real"][kind]):
         _same(_order(any_dsn, query), wanted)
+
+
+@pytest.mark.real_model
+def test_hph_r2_the_real_model_gives_the_vectors_of_3_0_0(any_dsn, monkeypatch):
+    """The other half: what hph sends to the model, and what comes back, is what it was. Every study and every query, as search and import ask for them."""
+    asked = []
+
+    def watched(kind, embed):
+        def one(text):
+            vector = embed(text)
+            asked.append(float(vector @ _vector_of_3_0_0(kind)(text)))
+            return vector
+        return one
+
+    monkeypatch.setattr(db, "get_embedding", watched("document", db.get_embedding))
+    monkeypatch.setattr(db, "get_query_embedding", watched("query", db.get_query_embedding))
+    _load_studies(any_dsn)
+    for query in GOLDEN["queries"]:
+        assert _order(any_dsn, query)
+    assert len(asked) == len(VECTORS) == 34 and min(asked) > 0.999
 
 
 def test_hph_r2_a_warm_search_asks_the_database_only_a_few_things(any_dsn):
