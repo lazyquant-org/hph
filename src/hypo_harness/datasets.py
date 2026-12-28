@@ -1,8 +1,9 @@
-"""The bridge to data-harness (`dh`): hypo-harness never stores or copies market data, it asks `dh`.
+"""The bridge to dth: hypo-harness never stores or copies market data, it asks `dth`.
 
-Order of attempts for every call: the `data_harness` Python package if it is importable in this environment (in-process, warm in the daemon),
-else the `dh` executable (`dh api <endpoint> '<json>'`, itself fast through its own daemon). Answers are cached for a short time, so the dashboard
-and repeated CLI calls do not ask twice. When neither is available the functions answer `{"ok": False, "error": ...}`; they never raise.
+Order of attempts for every call: the `dth` Python package if it is importable in this environment (in-process, warm in the daemon), else the `dth`
+executable (`dth api <endpoint> '<json>'`, itself fast through its own daemon). An installation that still has the older name (the package
+`data_harness`, the command `dh`) is used when there is no newer one. Answers are cached for a short time, so the dashboard and repeated CLI calls do not
+ask twice. When nothing is available the functions answer `{"ok": False, "error": ...}`; they never raise.
 """
 
 from __future__ import annotations
@@ -21,38 +22,42 @@ CALL_TIMEOUT = 120
 _CACHE: dict[str, tuple[float, dict]] = {}
 
 
-def dh_executable() -> str | None:
-    explicit = os.environ.get("DH_BIN", "").strip()
-    if explicit:
-        return explicit if os.access(explicit, os.X_OK) else None
-    return shutil.which("dh")
+def dth_executable() -> str | None:
+    """DTH_BIN, the older DH_BIN, then `dth` and the older `dh` on PATH. A variable that names nothing runnable means: there is none."""
+    for name in ("DTH_BIN", "DH_BIN"):
+        explicit = os.environ.get(name, "").strip()
+        if explicit:
+            return explicit if os.access(explicit, os.X_OK) else None
+    return shutil.which("dth") or shutil.which("dh")
 
 
 def _in_process():
-    try:
-        from data_harness import api  # type: ignore[import-not-found]
+    import importlib
 
-        return api
-    except Exception:
-        return None
+    for name in ("dth", "data_harness"):
+        try:
+            return importlib.import_module(f"{name}.api")
+        except Exception:
+            continue
+    return None
 
 
 def lake_info() -> dict[str, Any]:
-    """Is data-harness reachable, and is there a lake? Reads the directory only: nothing is loaded."""
-    home = config.dh_home()
+    """Is dth reachable, and is there a lake? Reads the directory only: nothing is loaded."""
+    home = config.dth_home()
     data = home / "data"
     tables = 0
     try:
         tables = sum(1 for d in data.iterdir() if d.is_dir()) if data.is_dir() else 0
     except OSError:
         pass
-    exe = dh_executable()
-    return {"dh_command": exe, "python_package": _in_process() is not None, "home": str(home), "lake": data.is_dir() and tables > 0,
-            "table_dirs": tables, "dashboard": config.dh_url(), "available": bool(exe or _in_process())}
+    exe, package = dth_executable(), _in_process() is not None
+    return {"command": exe, "python_package": package, "home": str(home), "lake": data.is_dir() and tables > 0,
+            "table_dirs": tables, "dashboard": config.dth_url(), "available": bool(exe or package)}
 
 
 def call(endpoint: str, params: dict | None = None, *, cache: bool = True) -> dict:
-    """-> {"ok": True, "data": ...} or {"ok": False, "error": ...} exactly as `dh api` answers."""
+    """-> {"ok": True, "data": ...} or {"ok": False, "error": ...} exactly as `dth api` answers."""
     params = params or {}
     key = endpoint + "\0" + json.dumps(params, sort_keys=True)
     hit = _CACHE.get(key)
@@ -76,19 +81,19 @@ def _call_uncached(endpoint: str, params: dict) -> dict:
         try:
             return api.call(endpoint, params, actions=False)
         except Exception as exc:
-            return {"ok": False, "error": f"data-harness: {type(exc).__name__}: {str(exc)[:300]}"}
-    exe = dh_executable()
+            return {"ok": False, "error": f"dth: {type(exc).__name__}: {str(exc)[:300]}"}
+    exe = dth_executable()
     if exe is None:
-        return {"ok": False, "error": "data-harness is not available: install it (the `dh` command) and run `dh install`; hypo-harness never keeps market data of its own"}
+        return {"ok": False, "error": "dth is not available: install it (https://github.com/lazyquant-org/dth, the `dth` command); hypo-harness never keeps market data of its own"}
     try:
         proc = subprocess.run([exe, "api", endpoint, json.dumps(params)], capture_output=True, text=True, timeout=CALL_TIMEOUT, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return {"ok": False, "error": f"data-harness call failed: {type(exc).__name__}: {exc}"}
+        return {"ok": False, "error": f"dth call failed: {type(exc).__name__}: {exc}"}
     try:
         out = json.loads(proc.stdout)
     except ValueError:
-        return {"ok": False, "error": f"data-harness answered something that is not JSON (exit {proc.returncode}): {(proc.stderr or proc.stdout)[:300].strip()}"}
-    return out if isinstance(out, dict) else {"ok": False, "error": "unexpected data-harness answer"}
+        return {"ok": False, "error": f"dth answered something that is not JSON (exit {proc.returncode}): {(proc.stderr or proc.stdout)[:300].strip()}"}
+    return out if isinstance(out, dict) else {"ok": False, "error": "unexpected dth answer"}
 
 
 # ------------------------------------------------------------------------------------------------ the two operations the harness offers

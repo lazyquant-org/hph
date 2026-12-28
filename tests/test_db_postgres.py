@@ -1,181 +1,128 @@
-"""PostgreSQL + pgvector adapter, driven through a recording fake of psycopg (no server needed). The SQL is what a real pgvector server would receive."""
-import numpy as np
+"""PostgreSQL + pgvector, on a real server: HPH_TEST_POSTGRES_DSN, or a container of the image of docker-compose.yml that lives as long as the tests."""
+import json
+import os
+import subprocess
+import sys
+
 import pytest
 
-from hypo_harness import config, db
-
-
-class FakeCursor:
-    def __init__(self, conn):
-        self.conn, self.rowcount, self._rows = conn, 1, []
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def execute(self, sql, params=None):
-        self.conn.log.append((" ".join(sql.split()), list(params) if params else None))
-        self._rows = self.conn.respond(" ".join(sql.split()), params)
-
-    def fetchall(self):
-        return list(self._rows)
-
-    def fetchone(self):
-        return self._rows[0] if self._rows else None
-
-
-class FakeConn:
-    def __init__(self, dsn, responder):
-        self.dsn, self.log, self.responder, self.commits, self.closed = dsn, [], responder, 0, False
-
-    def cursor(self):
-        return FakeCursor(self)
-
-    def respond(self, sql, params):
-        return self.responder(sql, params)
-
-    def commit(self):
-        self.commits += 1
-
-    def rollback(self):
-        pass
-
-    def close(self):
-        self.closed = True
-
-    def execute(self, sql):
-        self.log.append((sql, None))
-
-
-HYPO_ROW = {"id": 1, "title": "Safe Havens in Equity Crashes", "statement": "s", "null_hypothesis": "n", "alt_hypothesis": "a", "domain": "macro", "status": "ACCEPTED"}
-OTHER_ROW = {**HYPO_ROW, "id": 2, "title": "Other"}
-
-
-def responder(sql, params):
-    if "COUNT(*) AS n FROM hypotheses h LEFT JOIN" in sql:
-        return [{"n": 0}]
-    if "ORDER BY e.embedding <=>" in sql:
-        return [{"id": 1, "cos": 0.91}]
-    if "websearch_to_tsquery" in sql:
-        return [{"id": 2}]
-    if "SELECT hypothesis_id AS id, 1 - (embedding <=>" in sql:
-        return [{"id": 2, "cos": 0.42}]
-    if "SELECT * FROM hypotheses WHERE id IN" in sql:
-        return [HYPO_ROW, OTHER_ROW]
-    if "atttypmod" in sql:
-        return [{"dim": 384}]
-    if "SELECT extversion" in sql:
-        return [{"extversion": "0.8.0"}]
-    if sql.startswith("INSERT INTO hypotheses ("):
-        return [{"id": 7}]
-    return []
+from hph_process import HERE, hph
+from hypo_harness import config, db, postgres_backend
 
 
 @pytest.fixture
-def pg(monkeypatch):
+def pg(pg_dsn, monkeypatch):
+    """The environment points at an empty database."""
+    monkeypatch.setenv("DATABASE_DSN", pg_dsn)
+    return pg_dsn
+
+
+def sql(dsn, query, *params):
     import psycopg
 
-    monkeypatch.setenv("DATABASE_BACKEND", "postgres")
-    monkeypatch.setenv("POSTGRES_HOST", "pg.test")
-    monkeypatch.setenv("POSTGRES_USER", "quant")
-    monkeypatch.setenv("POSTGRES_PASSWORD", "s3:cr/t")
-    monkeypatch.setenv("POSTGRES_DB", "research")
-    conns = []
-
-    def connect(dsn, **kw):
-        c = FakeConn(dsn, responder)
-        conns.append(c)
-        return c
-
-    monkeypatch.setattr(psycopg, "connect", connect)
-    return conns
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        cur = conn.execute(query, params or None)
+        return cur.fetchall() if cur.description else None
 
 
-def test_connects_with_the_dsn_built_from_the_environment(pg):
+def add(title, **over):
+    return db.record_hypothesis(**{**dict(title=title, statement="s", null_hypothesis="n", alt_hypothesis="a", domain="macro", status="ACCEPTED"), **over})
+
+
+def test_connects_with_the_parts_of_the_environment(pg_dsn, monkeypatch):
+    from urllib.parse import urlsplit
+
+    at = urlsplit(pg_dsn)
+    for k, v in {"HOST": at.hostname, "PORT": str(at.port), "USER": at.username, "PASSWORD": at.password, "DB": at.path[1:]}.items():
+        monkeypatch.setenv(f"POSTGRES_{k}", v)
+    monkeypatch.setenv("DATABASE_BACKEND", "pg")
+    add("t")
+    assert config.backend() == "postgres" and sql(pg_dsn, "SELECT title FROM hph.hypotheses") == [("t",)]
+
+
+def test_schema_uses_pgvector_and_a_cosine_hnsw_index(pg):
     db.init_db()
-    assert pg[0].dsn == "postgresql://quant:s3%3Acr%2Ft@pg.test:5432/research"
-    assert config.backend() == "postgres"
+    assert sql(pg, "SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'hph.hypothesis_embeddings'::regclass AND attname = 'embedding'") == [("vector(384)",)]
+    indexes = dict(sql(pg, "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'hph'"))
+    assert "USING hnsw" in indexes["hypothesis_embeddings_hnsw"] and "vector_cosine_ops" in indexes["hypothesis_embeddings_hnsw"]
+    assert "to_tsvector('english'" in indexes["hypotheses_fts_idx"]
+    assert sql(pg, "SELECT data_type FROM information_schema.columns WHERE table_schema = 'hph' AND table_name = 'hypotheses' AND column_name = 'created_at'") == [("timestamp with time zone",)]
 
 
-def test_schema_uses_pgvector_vector_384_column_and_cosine_hnsw_index(pg):
+def test_a_complete_schema_is_not_prepared_again(pg, monkeypatch):
     db.init_db()
-    sql = pg[0].log[0][0]
-    assert "CREATE EXTENSION IF NOT EXISTS vector" in sql and "embedding vector(384) NOT NULL" in sql
-    assert "USING hnsw (embedding vector_cosine_ops)" in sql and "SERIAL PRIMARY KEY" in sql and "TIMESTAMPTZ" in sql
-    assert "fts5" not in sql and "AUTOINCREMENT" not in sql
-
-
-def test_schema_is_created_once_per_process(pg):
+    db.close_pool()
+    monkeypatch.setattr(postgres_backend, "_create", lambda *a: pytest.fail("created twice"))
     db.init_db()
-    db.init_db()
-    assert sum(1 for c in pg for s, _ in c.log if "CREATE EXTENSION" in s) == 1
 
 
-def test_embedding_is_stored_as_a_vector_literal(pg):
-    db._store_embedding(5, "text", None)
-    sql, params = [e for c in pg for e in c.log if e[0].startswith("INSERT INTO hypothesis_embeddings")][0]
-    assert "%s::vector" in sql and "ON CONFLICT (hypothesis_id) DO UPDATE" in sql and "?" not in sql
-    assert params[0] == 5 and params[1] == "test:fake-16" and params[2].startswith("[") and params[2].endswith("]") and params[3] == 16
+def test_many_first_starts_at_once(pg):
+    code = f"import sys; sys.path.insert(0, {HERE!r}); import conftest; from hypo_harness import db; db.init_db(); print(db.describe()['schema'])"
+    running = [subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(5)]
+    for p in running:
+        out, err = p.communicate(timeout=60)
+        assert p.returncode == 0 and out.strip() == "hph", err
 
 
 def test_a_new_embedding_dimension_alters_the_vector_column(pg):
-    db._store_embedding(5, "text", None)                     # the fake embeds 16 dimensions, the column is vector(384)
-    statements = [s for c in pg for s, _ in c.log]
-    assert any("ALTER TABLE hypothesis_embeddings ALTER COLUMN embedding TYPE vector(16)" in s for s in statements)
-    assert any("DELETE FROM hypothesis_embeddings" in s for s in statements)
+    hid = add("t")                                                                 # the invented vectors have 16 dimensions, the column starts with 384
+    assert sql(pg, "SELECT hypothesis_id, model_name, dimensions, vector_dims(embedding) FROM hph.hypothesis_embeddings") == [(hid, "test:fake-16", 16, 16)]
+    assert db.search_hypotheses("anything", min_score=-1)[0]["id"] == hid
 
 
-def test_search_orders_by_cosine_distance_and_fuses_keyword_hits(pg):
-    hits = db.search_hypotheses("safe haven treasuries", top_k=2, db_path=None)
-    sqls = [e for c in pg for e in c.log]
-    knn = [e for e in sqls if "ORDER BY e.embedding <=>" in e[0]][0]
-    assert "1 - (e.embedding <=> %s::vector) AS cos" in knn[0] and "e.model_name = %s" in knn[0] and knn[1][0].startswith("[")
-    assert any("websearch_to_tsquery('english', %s)" in s and "to_tsvector('english'" in s for s, _ in sqls)
-    assert [h["id"] for h in hits] == [1, 2]
-    assert hits[0]["similarity_score"] == 0.91 and hits[0]["match"] == "vector" and hits[1]["match"] == "keyword" and hits[1]["similarity_score"] == 0.42
+def test_search_fuses_cosine_and_keyword_hits(pg):
+    a, b = add("Gold hedge", statement="gold hedges equity crashes"), add("Other", statement="credit spreads", domain="credit", status="REJECTED")
+    hits = db.search_hypotheses("gold hedges", top_k=5, min_score=-1)
+    assert {h["id"] for h in hits} == {a, b} and next(h for h in hits if h["id"] == a)["match"] == "hybrid" and next(h for h in hits if h["id"] == b)["match"] == "vector"
+    wanted = dict(sql(pg, "SELECT hypothesis_id, 1 - (embedding OPERATOR(public.<=>) %s::public.vector) FROM hph.hypothesis_embeddings", db.vector_literal(db.get_query_embedding("gold hedges"))))
+    assert {h["id"]: h["similarity_score"] for h in hits} == pytest.approx(wanted, abs=1e-4)
+    assert [h["id"] for h in db.search_hypotheses("gold hedges", domain="CREDIT", min_score=-1)] == [b]
+    assert [h["id"] for h in db.search_hypotheses("gold hedges", status="accepted", min_score=-1)] == [a]
+    assert db.search_hypotheses("gold hedges", min_score=1.1) == []
 
 
-def test_search_filters_are_pushed_into_sql(pg):
-    db.search_hypotheses("x y z", top_k=2, domain="macro", status="accepted")
-    knn = [e for c in pg for e in c.log if "ORDER BY e.embedding <=>" in e[0]][0]
-    assert "UPPER(h.domain) = %s" in knn[0] and "UPPER(h.status) = %s" in knn[0] and "MACRO" in knn[1] and "ACCEPTED" in knn[1]
+def test_text_that_the_full_text_engine_cannot_read_still_finds_vectors(pg):
+    add("t")
+    for query in ("'", '"', ":*&|!", "a b", "%s", "\\"):
+        assert len(db.search_hypotheses(query, min_score=-1)) == 1, query
 
 
-def test_min_score_filters_on_cosine(pg):
-    hits = db.search_hypotheses("safe haven", top_k=5, min_score=0.5)
-    assert [h["id"] for h in hits] == [1]
-
-
-def test_insert_uses_returning_id_and_commits(pg):
-    hid = db.record_hypothesis("t", "s", "n", "a", "d")
-    assert hid == 7
-    insert = [e for c in pg for e in c.log if e[0].startswith("INSERT INTO hypotheses (")][0]
-    assert insert[0].endswith("RETURNING id") and insert[0].count("%s") == 19 and "?" not in insert[0]
-    assert all(c.commits >= 1 for c in pg[:1])
+def test_every_option_of_the_url_reaches_the_server(pg_dsn):
+    dsn = pg_dsn + "?application_name=hph-test&options=-c%20statement_timeout%3D12345"
+    with db.reading(dsn) as conn:
+        assert conn.exec_driver_sql("SHOW application_name").scalar() == "hph-test" and conn.exec_driver_sql("SHOW statement_timeout").scalar() == "12345ms"
 
 
 def test_vector_engine_reports_the_pgvector_version(pg):
-    assert db.vector_engine() == {"engine": "pgvector", "version": "0.8.0", "available": True}
+    engine = db.vector_engine()
+    assert engine["engine"] == "pgvector" and engine["available"] and engine["version"][0].isdigit()
 
 
-def test_missing_pgvector_extension_has_a_clear_error(monkeypatch):
-    import psycopg
-
-    def failing(sql, params):
-        if "CREATE EXTENSION" in sql:
-            raise RuntimeError('extension "vector" is not available')
-        return []
-
-    monkeypatch.setenv("DATABASE_BACKEND", "postgres")
-    monkeypatch.setattr(psycopg, "connect", lambda dsn, **kw: FakeConn(dsn, failing))
-    with pytest.raises(RuntimeError, match="pgvector"):
+def test_missing_pgvector_extension_has_a_clear_error(pg, monkeypatch):
+    real = postgres_backend._create
+    monkeypatch.setattr(postgres_backend, "_create", lambda conn, missing: (_ for _ in ()).throw(RuntimeError('extension "vector" is not available')))
+    with pytest.raises(RuntimeError, match="pgvector/pgvector:pg16"):
         db.init_db()
+    assert sql(pg, "SELECT nspname FROM pg_namespace WHERE nspname = 'hph'") == []        # one transaction: nothing is left of the attempt
+    monkeypatch.setattr(postgres_backend, "_create", real)
+    db.init_db()
+
+
+def test_a_connection_that_the_server_closed_is_replaced(pg):
+    db.reuse_connections(True)                                                     # as in the daemon
+    add("t")
+    sql(pg, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()")
+    assert [h["title"] for h in db.list_hypotheses()] == ["t"]
+
+
+def test_the_commands_work_on_postgresql(pg):
+    assert hph("db-import").returncode == 0
+    assert len(json.loads(hph("list", "--json").stdout)) == 22
+    out = hph("audit")
+    assert out.returncode == 0 and out.stdout.count("PASS") == 22, out.stdout
+    assert "re-embedded 22/22" in hph("db-migrate", "--force").stdout
 
 
 def test_compose_ships_the_pgvector_image():
-    import os
-
     text = open(os.path.join(os.path.dirname(__file__), "..", "docker-compose.yml"), encoding="utf-8").read()
     assert "pgvector/pgvector:pg16" in text and "profiles:" in text

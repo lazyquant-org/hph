@@ -107,7 +107,7 @@ def test_sqlite_vec_dimension_change_rebuilds_the_vector_table(db_path, monkeypa
 
 
 def test_search_falls_back_to_exact_numpy_without_sqlite_vec(db_path, monkeypatch):
-    monkeypatch.setattr(db, "_load_vec", lambda raw: False)
+    monkeypatch.setattr("hypo_harness.sqlite_backend.load_vec", lambda raw: False)
     db.close_pool()
     import_record(_record(), db_path)
     import_record(_record(title="Other study", statement="credit spreads"), db_path)

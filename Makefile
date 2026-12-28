@@ -1,5 +1,5 @@
 # ==============================================================================
-# hypo-harness (hph): autonomous quantitative research harness on top of data-harness (dh)
+# hypo-harness (hph): autonomous quantitative research harness on top of dth
 # ==============================================================================
 
 # optional settings, see .env.example
@@ -11,7 +11,7 @@ HPH ?= $(UV) run hph
 COMPOSE ?= docker compose
 COMPOSE_TRAEFIK = $(COMPOSE) -f docker-compose.yml -f compose.traefik.yaml
 
-.PHONY: help install up down up-traefik down-traefik test audit db-import db-migrate db-export install-pg web parse-doc clean
+.PHONY: help folders install up down up-traefik down-traefik test audit db-import db-migrate db-export install-pg web parse-doc clean
 
 help:
 	@echo "hypo-harness (hph)"
@@ -38,13 +38,17 @@ install:
 	hph db-import
 	@echo ">>> hph is ready: hph doctor | hph search \"<english query>\" | make up"
 
-up:
+# what the container mounts must be there and belong to this user, or Docker makes it as root
+folders:
+	@for d in "$(HOME)/.cache/equitysi-hph" "$${DATABASE_DIR:-$(HOME)/.lazyquant/db}"; do [ -d "$$d" ] || (umask 077; mkdir -p "$$d"); done
+
+up: folders
 	$(COMPOSE) up -d --build
 
 down:
 	$(COMPOSE) down
 
-up-traefik:
+up-traefik: folders
 	$(COMPOSE_TRAEFIK) up -d --build
 
 down-traefik:

@@ -1,24 +1,36 @@
 """Environment configuration. Standard library only; every value is read when asked for, never at import time.
 
-    DATABASE_BACKEND   sqlite (default) | postgres
+The database settings are the contract that dth, hph and fsh share (rules DB-1 to DB-7, docs/CONFIGURATION.md):
+
+    DATABASE_BACKEND   sqlite (default) | postgres (also: postgresql, pg)
     DATABASE_DSN       explicit DSN (sqlite:///<path> or postgresql://...). Wins over everything below.
-    SQLITE_PATH        sqlite file (default ~/.cache/equitysi-hph/hph.db; legacy HYPOQ_DB is honoured)
-    POSTGRES_HOST / POSTGRES_PORT / POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB / POSTGRES_SSLMODE
+    DATABASE_DIR       folder of the SQLite files of the three tools (default ~/.lazyquant/db); the file of this one is hph.db
+    POSTGRES_HOST / POSTGRES_PORT / POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB / POSTGRES_SSLMODE    (user and database default to lazyquant)
+
+Settings of hph alone:
+
+    SQLITE_PATH, HYPOQ_DB    the SQLite file (older variables, still honoured)
+    HPH_HOME              state directory (default ~/.cache/equitysi-hph): model cache, daemon socket; when it is set, the database is in it too
     HPH_EMBEDDING_MODEL   fastembed model (default BAAI/bge-small-en-v1.5)
-    HPH_HOME              state directory (default ~/.cache/equitysi-hph): database, model cache, daemon socket
-    HPH_NO_DAEMON / HPH_DAEMON_IDLE_SECS / HPH_HOST / HPH_PORT / DH_HOME / NEXT_PUBLIC_DH_URL
+    HPH_NO_DAEMON / HPH_DAEMON_IDLE_SECS / HPH_HOST / HPH_PORT
+    DTH_BIN / DTH_HOME / NEXT_PUBLIC_DTH_URL    where dth is; the older DH_BIN / DH_HOME / NEXT_PUBLIC_DH_URL are read when these are not set
 """
 
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from typing import NamedTuple
+from urllib.parse import quote, unquote, urlsplit
 
 DEFAULT_EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
-DEFAULT_DH_URL = "http://dh.equitysi.local"
+DEFAULT_DTH_URL = "http://dth.equitysi.local"
 DEFAULT_HOST, DEFAULT_PORT = "0.0.0.0", 9877
 SQLITE_BACKEND, POSTGRES_BACKEND = "sqlite", "postgres"
+DB_FILE = "hph.db"
+DEFAULT_POSTGRES_NAME = "lazyquant"        # user and database (DB-3)
+OLDER_POSTGRES_NAME = "hph"                # what both defaulted to up to version 3.0
 
 
 class ConfigError(ValueError):
@@ -59,24 +71,32 @@ def repo_root(env=None) -> Path:
     return here
 
 
-def dh_home(env=None) -> Path:
-    raw = _env("DH_HOME", env)
-    return Path(raw).expanduser() if raw else Path.home() / ".cache" / "equitysi-dh"
+def dth_home(env=None) -> Path:
+    """The folder of the data lake: DTH_HOME (older: DH_HOME), else the older default place when it is there, else the new one."""
+    raw = _env("DTH_HOME", env) or _env("DH_HOME", env)
+    if raw:
+        return Path(raw).expanduser()
+    older = Path.home() / ".cache" / "equitysi-dh"
+    return older if older.is_dir() else Path.home() / ".lazyquant" / "dth"
 
 
-def dh_url(env=None) -> str:
-    return _env("NEXT_PUBLIC_DH_URL", env) or DEFAULT_DH_URL
+def dth_url(env=None) -> str:
+    return _env("NEXT_PUBLIC_DTH_URL", env) or _env("NEXT_PUBLIC_DH_URL", env) or DEFAULT_DTH_URL
 
 
 # ------------------------------------------------------------------------------------------------ database
+def _explicit_dsn(env=None) -> str:
+    return _env("DATABASE_DSN", env) or _env("DATABASE_URL", env)
+
+
 def backend(env=None) -> str:
-    """The configured backend. An explicit DATABASE_DSN decides by its scheme and must agree with DATABASE_BACKEND when both are set."""
+    """The configured backend (DB-1). An explicit DATABASE_DSN decides by its scheme and must agree with DATABASE_BACKEND when both are set."""
     declared = _env("DATABASE_BACKEND", env).lower() or None
     if declared in ("postgresql", "pg"):
         declared = POSTGRES_BACKEND
     if declared not in (None, SQLITE_BACKEND, POSTGRES_BACKEND):
         raise ConfigError(f"DATABASE_BACKEND must be 'sqlite' or 'postgres', got {declared!r}")
-    explicit = _env("DATABASE_DSN", env) or _env("DATABASE_URL", env)
+    explicit = _explicit_dsn(env)
     if explicit:
         found = parse_dsn(explicit)[0]
         if declared and declared != found:
@@ -85,17 +105,74 @@ def backend(env=None) -> str:
     return declared or SQLITE_BACKEND
 
 
+def default_database_dir() -> Path:
+    return Path.home() / ".lazyquant" / "db"
+
+
+def older_sqlite_path() -> Path:
+    """Where version 3.0 and before kept the database when nothing was set."""
+    return Path.home() / ".cache" / "equitysi-hph" / DB_FILE
+
+
+class SqliteChoice(NamedTuple):
+    path: str
+    why: str
+
+
+def sqlite_choice(env=None) -> SqliteChoice:
+    """Which SQLite file, first match wins (DB-4). An older file is used where it is: nothing here moves, copies or deletes one."""
+    explicit = _explicit_dsn(env)
+    if explicit:
+        kind, target = parse_dsn(explicit)
+        if kind == SQLITE_BACKEND:
+            return SqliteChoice(target, "DATABASE_DSN" if _env("DATABASE_DSN", env) else "DATABASE_URL")
+    for name in ("SQLITE_PATH", "HYPOQ_DB"):
+        if _env(name, env):
+            return SqliteChoice(str(Path(_env(name, env)).expanduser()), name)
+    if _env("HPH_HOME", env):
+        return SqliteChoice(str(home(env) / DB_FILE), "HPH_HOME")
+    if _env("DATABASE_DIR", env):
+        return SqliteChoice(str(Path(_env("DATABASE_DIR", env)).expanduser() / DB_FILE), "DATABASE_DIR")
+    default, older = default_database_dir() / DB_FILE, older_sqlite_path()
+    if default.is_file():
+        return SqliteChoice(str(default), "the default folder")
+    if older.is_file():
+        return SqliteChoice(str(older), "the older default place, used where it is")
+    return SqliteChoice(str(default), "the default folder, a new file")
+
+
 def sqlite_path(env=None) -> str:
-    raw = _env("SQLITE_PATH", env) or _env("HYPOQ_DB", env)
-    return str(Path(raw).expanduser()) if raw else str(home(env) / "hph.db")
+    return sqlite_choice(env).path
+
+
+def other_sqlite_files(env=None) -> list[str]:
+    """The files at the two default places that exist and are NOT the one in use: `hph doctor` names them, so nobody searches in the wrong one."""
+    used = os.path.realpath(sqlite_path(env))
+    return [str(p) for p in (default_database_dir() / DB_FILE, older_sqlite_path()) if p.is_file() and os.path.realpath(p) != used]
+
+
+def postgres_defaults_used(env=None) -> list[str]:
+    """Which of POSTGRES_USER / POSTGRES_DB fall back to the default, whose value changed from hph to lazyquant after version 3.0."""
+    if _explicit_dsn(env):
+        return []
+    return [name for name in ("POSTGRES_USER", "POSTGRES_DB") if not _env(name, env)]
+
+
+def older_postgres_hint(target: str, env=None) -> str:
+    """One sentence for a person whose setup leaned on the older defaults; empty when nothing was left to a default, or `target` was given in full."""
+    names = postgres_defaults_used(env)
+    if not names or target != postgres_dsn(env):
+        return ""
+    return (f"{' and '.join(names)} not set: '{DEFAULT_POSTGRES_NAME}' is used, up to version 3.0 it was '{OLDER_POSTGRES_NAME}'. "
+            f"To keep using a database of that time set {' '.join(f'{n}={OLDER_POSTGRES_NAME}' for n in names)} (docs/MIGRATION.md)")
 
 
 def postgres_dsn(env=None) -> str:
     host = _env("POSTGRES_HOST", env) or "127.0.0.1"
     port = _env("POSTGRES_PORT", env) or "5432"
-    user = _env("POSTGRES_USER", env) or "hph"
+    user = _env("POSTGRES_USER", env) or DEFAULT_POSTGRES_NAME
     password = _env("POSTGRES_PASSWORD", env)
-    name = _env("POSTGRES_DB", env) or "hph"
+    name = _env("POSTGRES_DB", env) or DEFAULT_POSTGRES_NAME
     sslmode = _env("POSTGRES_SSLMODE", env)
     if not port.isdigit():
         raise ConfigError(f"POSTGRES_PORT must be a number, got {port!r}")
@@ -105,8 +182,8 @@ def postgres_dsn(env=None) -> str:
 
 
 def dsn(env=None) -> str:
-    """DATABASE_DSN when set, otherwise built from SQLITE_PATH or the POSTGRES_* variables."""
-    explicit = _env("DATABASE_DSN", env) or _env("DATABASE_URL", env)
+    """DATABASE_DSN when set, otherwise built from the SQLite file (DB-4) or the POSTGRES_* variables (DB-3)."""
+    explicit = _explicit_dsn(env)
     kind = backend(env)
     if explicit:
         return explicit
@@ -117,28 +194,79 @@ def parse_dsn(value: str) -> tuple[str, str]:
     """-> (backend, target). The target is a file path for sqlite and the full URL for postgres. A bare path is a sqlite file."""
     raw = value.strip()
     if raw.startswith(("postgresql://", "postgres://")):
+        _check_url(raw)
         return POSTGRES_BACKEND, raw
     if raw.startswith("sqlite:///"):
         return SQLITE_BACKEND, raw[len("sqlite:///"):]      # sqlite:////abs/path -> /abs/path, sqlite:///rel.db -> rel.db
     if raw.startswith("sqlite://"):
         return SQLITE_BACKEND, raw[len("sqlite://"):]
     if "://" in raw:
-        raise ConfigError(f"unsupported database scheme in {redact(raw)!r}")
+        raise ConfigError(f"unsupported database scheme {raw.split('://', 1)[0]!r} (sqlite:/// or postgresql://)")
+    if re.search(r"\b(host|user|password|dbname)\s*=", raw):
+        raise ConfigError("DATABASE_DSN must be a URL (postgresql://user:password@host:port/database), not key=value words")
     return SQLITE_BACKEND, raw
+
+
+def _check_url(raw: str) -> None:
+    """A password with an unescaped / # ? @ [ breaks the URL, and the error of a library then quotes a part of it: say it here, without the value."""
+    try:
+        parts = urlsplit(raw)
+        parts.port  # noqa: B018  (raises when the port is no number)
+        broken = "@" in parts.path + parts.query.split("=", 1)[0] + parts.fragment or (parts.netloc.count("@") > 1)
+    except ValueError:
+        broken = True
+    if broken:
+        raise ConfigError("DATABASE_DSN is no valid URL: write special characters of the user and the password as %XX (for example / as %2F, @ as %40)")
+
+
+# ------------------------------------------------------------------------------------------------ no password leaves (DB-7)
+_SECRET_PARAMS = re.compile(r"([?&](?:password|sslpassword)=)[^&#\s]*", re.I)
 
 
 def redact(value: str) -> str:
     """The DSN without its password, for logs, `hph status` and API answers."""
     if "://" not in value:
         return value
-    parts = urlsplit(value)
+    try:
+        parts = urlsplit(value)
+        port = parts.port
+    except ValueError:
+        return f"{value.split('://', 1)[0]}://***"
+    if "@" in parts.path or "@" in parts.query or "@" in parts.fragment or parts.netloc.count("@") > 1:      # the password holds an unescaped / ? # or @
+        return f"{parts.scheme}://***"
+    value = _SECRET_PARAMS.sub(r"\1***", value)
     if parts.password is None:
         return value
     host = parts.hostname or ""
     if ":" in host:
         host = f"[{host}]"
-    netloc = f"{parts.username or ''}:***@{host}" + (f":{parts.port}" if parts.port else "")
-    return parts._replace(netloc=netloc).geturl()
+    netloc = f"{parts.username or ''}:***@{host}" + (f":{port}" if port else "")
+    return urlsplit(value)._replace(netloc=netloc).geturl()
+
+
+def secrets(env=None) -> list[str]:
+    """Every form of the database password this environment holds, longest first."""
+    found = {_env("POSTGRES_PASSWORD", env), _env("PGPASSWORD", env)}
+    for name in ("DATABASE_DSN", "DATABASE_URL"):
+        raw = _env(name, env)
+        if "://" not in raw:
+            found.update(re.findall(r"password\s*=\s*'?([^'\s]+)", raw))
+            continue
+        found.update(m.group(0).split("=", 1)[1] for m in _SECRET_PARAMS.finditer(raw))
+        rest = raw.split("://", 1)[1]
+        if "@" in rest:
+            auth = rest.rsplit("@", 1)[0]
+            if ":" in auth:
+                found.add(auth.split(":", 1)[1])
+    found |= {unquote(s) for s in found} | {quote(s, safe="") for s in found}
+    return sorted((s for s in found if s), key=len, reverse=True)
+
+
+def scrub(text: str, env=None) -> str:
+    """`text` without any database password: for errors of drivers and libraries, before they are printed, logged or answered."""
+    for secret in secrets(env):
+        text = text.replace(secret, "***")
+    return re.sub(r"(postgres(?:ql)?(?:\+\w+)?://[^:/@\s]*):[^@\s]+@", r"\1:***@", text)
 
 
 # ------------------------------------------------------------------------------------------------ embeddings, daemon, web

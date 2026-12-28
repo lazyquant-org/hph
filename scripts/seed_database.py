@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Re-run every researches/*/code/run_pipeline.py (each registers itself idempotently), then embed the hypotheses.
 
-The 22 historical studies read the legacy `data/` layout that hypo-harness no longer ships (market data now lives in data-harness). To reproduce them,
+The 22 historical studies read the legacy `data/` layout that hypo-harness no longer ships (market data now lives in dth). To reproduce them,
 restore that folder from the git history first (see docs/MIGRATION.md). To load the committed results without re-running anything use `hph db-import`.
 """
 import glob

@@ -51,8 +51,8 @@ interface Status {
   database?: { backend: string | null; reachable: boolean; dsn?: string; hypotheses?: number };
   vector?: { engine: string | null; available: boolean };
   embedding?: { model: string; cached: boolean; language: string };
-  data_harness?: { available?: boolean };
-  dh_url?: string;
+  dth?: { available?: boolean };
+  dth_url?: string;
   error?: string;
 }
 
@@ -111,7 +111,7 @@ export default function HomePage() {
     getJson<Report[]>('/api/reports').then((r) => r.data && setReports(r.data));
     getJson<Table[]>('/api/datasets').then((r) => {
       if (r.data) setTables(r.data);
-      else setTablesError(r.error || 'data-harness is not reachable');
+      else setTablesError(r.error || 'dth is not reachable');
     });
   }, [load]);
 
@@ -125,7 +125,7 @@ export default function HomePage() {
   const domains = Array.from(new Set(tables.map((t) => t.domain).filter(Boolean))) as string[];
   const shownTables = tables.filter((t) => !domainFilter || t.domain === domainFilter);
   const ok = !!status?.database?.reachable;
-  const dh = status?.dh_url;
+  const dth = status?.dth_url;
 
   return (
     <div className="wrap">
@@ -134,11 +134,11 @@ export default function HomePage() {
         <span>database <b>{status?.database?.backend ?? '?'}</b>{status?.database?.hypotheses !== undefined ? ` (${status.database.hypotheses} hypotheses)` : ''}</span>
         <span>vectors <b>{status?.vector?.engine ?? '?'}</b></span>
         <span>model <b>{status?.embedding?.model ?? '?'}</b> ({status?.embedding?.language ?? 'English only'})</span>
-        {dh && (
+        {dth && (
           <span>
-            data-harness{' '}
-            <a href={dh} target="_blank" rel="noreferrer">
-              {dh}
+            dth{' '}
+            <a href={dth} target="_blank" rel="noreferrer">
+              {dth}
             </a>
           </span>
         )}
@@ -148,7 +148,7 @@ export default function HomePage() {
       <header className="top">
         <div>
           <h1>hypo-harness</h1>
-          <p>Autonomous quantitative research on top of data-harness</p>
+          <p>Autonomous quantitative research on top of dth</p>
         </div>
         <nav className="tabs">
           <button className={`btn ${tab === 'hypotheses' ? 'on' : ''}`} onClick={() => setTab('hypotheses')}>Hypotheses ({hyps.length})</button>
@@ -215,7 +215,7 @@ export default function HomePage() {
             </select>
           </div>
           <p className="hint">
-            Live from data-harness. {dh && <>Manage the lake in the <a style={{ color: 'var(--accent)' }} href={dh} target="_blank" rel="noreferrer">data-harness dashboard</a>.</>}
+            Live from dth. {dth && <>Manage the lake in the <a style={{ color: 'var(--accent)' }} href={dth} target="_blank" rel="noreferrer">dth dashboard</a>.</>}
           </p>
           {tablesError && <div className="err">{tablesError}</div>}
           <div className="scroll">

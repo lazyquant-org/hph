@@ -1,7 +1,8 @@
-"""`hph install` / `hph uninstall`: the hph skills (hph-manager, hph-search, hph-loop) in every agent harness.
+"""`hph install` / `hph uninstall`: the skills for research with hph in every agent harness.
 
-Each skill directory of <repo>/skills is copied to the harness' skills folder and carries a `.hph-install` marker. Re-running replaces our own copies;
-a directory without the marker is never touched; uninstall removes only marked directories. Standard library only.
+Each skill directory of `skills/` is copied to the harness' skills folder and carries a `.hph-install` marker. Re-running replaces our own copies and removes
+those this version no longer has; a directory without the marker is never touched; uninstall removes only marked directories. The skills for developing
+hph itself (`.agents/skills/` of the repository) are never installed. Standard library only.
 """
 
 from __future__ import annotations
@@ -10,8 +11,6 @@ import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-
-from . import config
 
 MARKER = ".hph-install"
 IGNORED = shutil.ignore_patterns("__pycache__", "*.pyc", ".pytest_cache", ".git")
@@ -51,7 +50,10 @@ def expand(path: str) -> Path:
 
 
 def skills_source() -> Path:
-    return config.repo_root() / "skills"
+    """`skills/` of the package when it is installed, else of the checkout it runs from."""
+    package = Path(__file__).resolve().parent
+    packaged = package / "skills"
+    return packaged if packaged.is_dir() else package.parents[1] / "skills"
 
 
 def skill_names() -> list[str]:
@@ -60,6 +62,10 @@ def skill_names() -> list[str]:
 
 def detected(agent: Agent) -> bool:
     return any(shutil.which(c) for c in agent.commands) or any(expand(d).exists() for d in agent.home_dirs)
+
+
+def _ours(folder: Path) -> bool:
+    return folder.is_dir() and not folder.is_symlink() and (folder / MARKER).exists() and folder.name.startswith("hph")
 
 
 def _targets(agent_arg: str | None, everything: bool) -> list[str]:
@@ -95,7 +101,15 @@ def install(agent_arg: str | None, everything: bool, scope: str, dry_run: bool) 
             print(f"  {agent.label:<28} same folder as another harness ({dest_root})")
             continue
         done.add(dest_root)
+        if dest_root.resolve() == (skills_source().parent / ".agents" / "skills").resolve():
+            print(f"  {agent.label:<28} skip {dest_root}: the skills for developing hph are there; use --scope user, or another folder")
+            continue
         installed = skipped = 0
+        for old in sorted(dest_root.iterdir()) if dest_root.is_dir() else []:
+            if old.name not in names and _ours(old):
+                if not dry_run:
+                    shutil.rmtree(old)
+                print(f"  {agent.label:<28} removed {old}: no longer part of hph" + ("  [dry run]" if dry_run else ""))
         for name in names:
             dest = dest_root / name
             if dest.exists() and not (dest / MARKER).exists():
@@ -126,7 +140,7 @@ def uninstall(agent_arg: str | None, yes: bool, dry_run: bool) -> int:
                 continue
             seen.add(root)
             for d in sorted(root.iterdir()):
-                if d.is_dir() and (d / MARKER).exists() and d.name.startswith("hph"):
+                if _ours(d):
                     if not dry_run:
                         shutil.rmtree(d)
                     removed += 1

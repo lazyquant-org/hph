@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'hypo-harness',
-  description: 'Autonomous quantitative research on top of data-harness',
+  description: 'Autonomous quantitative research on top of dth',
 };
 
 export default function RootLayout({
