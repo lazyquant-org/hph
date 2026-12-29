@@ -7,7 +7,7 @@ Values are read when needed, never at import time.
 
 dth, hph and fsh read the same settings, so one place holds the databases of all three. The rules have numbers because the three tools keep the same ones:
 
-- `DB-1` `DATABASE_BACKEND` is `sqlite` (default) or `postgres` (`postgresql` and `pg` mean the same). Anything else is an error.
+- `DB-1` `DATABASE_BACKEND` is `sqlite` (default) or `postgres` (`postgresql` and `pg` mean the same). Anything else is an error. It alone decides, in all three tools: a DSN of the other backend is not used, and `hph doctor` and one line on stderr of a command say so.
 - `DB-2` SQLite: one folder, `DATABASE_DIR`, default `~/.lazyquant/db`, with the files `dth.db`, `hph.db` and `fsh.db`. The folder is made with mode 0700, a new file with 0600.
 - `DB-3` PostgreSQL: `DATABASE_DSN` (`postgresql://...`), else `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_SSLMODE`. The tools share one database, each in its own schema `dth`, `hph` or `fsh`, and none touches another schema.
 - `DB-4` Which SQLite file, first match wins:
@@ -26,7 +26,7 @@ dth, hph and fsh read the same settings, so one place holds the databases of all
 | variable | default | meaning |
 |---|---|---|
 | `DATABASE_BACKEND` | `sqlite` | `sqlite` or `postgres` |
-| `DATABASE_DSN` | built from the variables below | `sqlite:///<path>` (`sqlite:////abs/path.db` for an absolute path) or `postgresql://user:pass@host:port/db`. When `DATABASE_BACKEND` is also set it must agree with the scheme. Special characters in the password are written as `%XX`. The older `DATABASE_URL` is read when it is not set |
+| `DATABASE_DSN` | built from the variables below | `sqlite:///<path>` (`sqlite:////abs/path.db` for an absolute path) or `postgresql://user:pass@host:port/db`. It is used when its scheme is the one of `DATABASE_BACKEND`: a `postgresql://` DSN needs `DATABASE_BACKEND=postgres`. Special characters in the password are written as `%XX`. The older `DATABASE_URL` is read when it is not set |
 | `DATABASE_DIR` | `~/.lazyquant/db` | folder of the SQLite files |
 | `SQLITE_PATH` | (unset) | one SQLite file, wherever it is (older: `HYPOQ_DB`) |
 | `POSTGRES_HOST` / `POSTGRES_PORT` | `127.0.0.1` / `5432` | |
@@ -69,7 +69,7 @@ DATABASE_BACKEND=postgres POSTGRES_PASSWORD=... hph db-import
 | `HPH_DAEMON_IDLE_SECS` | `1800` | the daemon exits after this many idle seconds |
 | `HPH_HOST` (or `hph web --host`) | `127.0.0.1` | address of `hph web` and of the port that Docker publishes: this computer only. `0.0.0.0` opens both to the network, and there is **no login** ([`DEPLOY_TRAEFIK.md`](DEPLOY_TRAEFIK.md#who-can-reach-it)). Docker takes an IP address here, no name |
 | `HPH_PORT` (or `hph web --port`) | `9877` | port of the dashboard, also of the container |
-| `NEXT_PUBLIC_DTH_URL` | `http://dth.equitysi.local` | link to the dashboard of dth in the status bar (older: `NEXT_PUBLIC_DH_URL`) |
+| `NEXT_PUBLIC_DTH_URL` | `http://localhost:9876`, with `compose.traefik.yaml` `http://dth.equitysi.local` | link to the dashboard of dth in the status bar, as the browser reaches it (older: `NEXT_PUBLIC_DH_URL`). It is read when the dashboard runs, also in an image that is already built |
 | `DTH_SPEC` | the source archive of `lazyquant-org/dth` | build-time only: what the Docker image installs to get `dth` (see `docs/DEPLOY_TRAEFIK.md`; older: `DATA_HARNESS_SPEC`) |
 | `DTH_BIN` | `dth` on `PATH`, else the older `dh` | which command to ask for data (older: `DH_BIN`) |
 | `DTH_HOME` | `~/.cache/equitysi-dh` when it holds a lake, else `~/.lazyquant/dth` | the folder of the lake, read only (older: `DH_HOME`). dth has the same rule |

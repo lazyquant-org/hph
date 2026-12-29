@@ -28,6 +28,7 @@ Do it only on a network you trust, or put a reverse proxy with authentication in
 ## Traefik (`compose.traefik.yaml`)
 Joins the external Docker network `${HPH_TRAEFIK_NETWORK:-traefik-network}` (`docker network create traefik-network`) and routes ``Host(`${HPH_TRAEFIK_HOST:-hph.equitysi.local}`)`` on the entrypoint `${HPH_TRAEFIK_ENTRYPOINT:-web}` to the container port `${HPH_PORT:-9877}`.
 The health check is `GET /api/healthz` (the dashboard is up and `hph` answers; it reads no data).
+The link to the dashboard of dth is `http://dth.equitysi.local` here, the name dth has behind the same Traefik; without this file it is `http://localhost:9876`. `NEXT_PUBLIC_DTH_URL` names another address, for example when dth has another host name.
 
 | variable | default |
 |---|---|
