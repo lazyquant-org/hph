@@ -196,6 +196,8 @@ def cmd_doctor(a) -> int:
 
     d, v, e, dm, dh = info["database"], info["vector"], info["embedding"], info["daemon"], info["dth"]
     check("database", d["reachable"], f"{d.get('backend')} {d.get('dsn', '')}" + ("" if d["reachable"] else f" - {d.get('error')}"))
+    if d.get("unused_setting"):
+        check("database setting", False, d["unused_setting"], blocking=False)
     if d.get("chosen_by"):
         others = d.get("other_files") or []
         check("database file", not others, f"chosen by {d['chosen_by']}" + (f"; NOT used, but there: {', '.join(others)}" if others else ""), blocking=False)
@@ -539,6 +541,7 @@ COMMANDS = {"status": cmd_status, "doctor": cmd_doctor, "search": cmd_search, "l
             "db-import": cmd_db_import, "db-migrate": cmd_db_migrate, "db-export": cmd_db_export, "run": cmd_run, "datasets": cmd_datasets,
             "dataset": cmd_dataset, "reports": cmd_reports, "api": cmd_api, "web": cmd_web, "daemon": cmd_daemon, "install": cmd_install,
             "uninstall": cmd_uninstall}
+WITHOUT_DATABASE = {"datasets", "dataset", "reports", "daemon", "install", "uninstall"}
 
 
 def run(argv: list[str]) -> int:
@@ -548,6 +551,8 @@ def run(argv: list[str]) -> int:
     if not args.cmd:
         parser.print_help()
         return 0
+    if args.cmd not in WITHOUT_DATABASE | {"doctor"} and config.unused_dsn():      # doctor has it among its checks
+        print(f"hph: {config.unused_dsn()}", file=sys.stderr)
     try:
         return int(COMMANDS[args.cmd](args) or 0)
     except config.ConfigError as exc:

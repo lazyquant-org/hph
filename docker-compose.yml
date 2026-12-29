@@ -30,7 +30,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
       POSTGRES_DB: ${POSTGRES_DB:-lazyquant}
       HPH_EMBEDDING_MODEL: ${HPH_EMBEDDING_MODEL:-BAAI/bge-small-en-v1.5}
-      NEXT_PUBLIC_DTH_URL: ${NEXT_PUBLIC_DTH_URL:-${NEXT_PUBLIC_DH_URL:-http://dth.equitysi.local}}
+      NEXT_PUBLIC_DTH_URL: ${NEXT_PUBLIC_DTH_URL:-${NEXT_PUBLIC_DH_URL:-http://localhost:9876}}        # an address of the browser, not of the container
       # the lake is chosen as on the host: one that DTH_HOME (older: DH_HOME) names, else the older place when it holds a lake, else ~/.lazyquant/dth
       DTH_HOME: ${DTH_HOME:+/var/lib/hph/.lazyquant/dth}
       DH_HOME: ${DH_HOME:+/var/lib/hph/.lazyquant/dth}

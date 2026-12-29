@@ -11,6 +11,7 @@ A pipeline computes its numbers, then calls `finalize(...)` which, in this order
 
 import json
 import os
+import sys
 import time
 from typing import Any, Dict, List, Optional, Tuple, Union
 
@@ -65,6 +66,8 @@ def finalize(
     """`data_to` states up to which day a local file has data: one day, or `{"file name": "YYYY-MM-DD"}`. For a table dth knows it."""
     if decision not in VALID_DECISIONS:
         raise ValueError(f"decision must be one of {VALID_DECISIONS}, got {decision!r}")
+    if config.unused_dsn():
+        print(f"hph: {config.unused_dsn()}", file=sys.stderr)
     results = {"title": title, "decision": decision, **results}
     if data_to is not None:
         results["data_to"] = data_to

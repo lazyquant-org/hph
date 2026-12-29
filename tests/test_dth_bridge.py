@@ -115,7 +115,7 @@ def test_lake_info_reads_directories_only(tmp_path, monkeypatch):
     (home / "data" / "equities__us").mkdir(parents=True)
     monkeypatch.setenv("DTH_HOME", str(home))
     info = datasets.lake_info()
-    assert info["lake"] is True and info["table_dirs"] == 1 and info["dashboard"] == "http://dth.equitysi.local"
+    assert info["lake"] is True and info["table_dirs"] == 1 and info["dashboard"] == "http://localhost:9876"
 
 
 def test_cli_datasets_and_preview_delegate_to_dth(tmp_path, monkeypatch, capsys):
@@ -204,7 +204,7 @@ def test_older_variables_and_the_older_place_of_the_lake_are_still_read(tmp_path
     assert config.dth_home() == tmp_path / "older"
     monkeypatch.setenv("DTH_HOME", str(tmp_path / "newer"))
     assert config.dth_home() == tmp_path / "newer"
-    assert config.dth_url() == "http://dth.equitysi.local"
+    assert config.dth_url() == "http://localhost:9876"
     monkeypatch.setenv("NEXT_PUBLIC_DH_URL", "http://localhost:1")
     assert config.dth_url() == "http://localhost:1"
     monkeypatch.setenv("NEXT_PUBLIC_DTH_URL", "http://localhost:2")

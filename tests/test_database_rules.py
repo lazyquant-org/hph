@@ -217,7 +217,7 @@ def _shown(text, secret):
 
 
 @pytest.mark.parametrize("secret", SECRETS)
-@pytest.mark.parametrize("way", ["parts", "dsn", "dsn-raw", "query"])
+@pytest.mark.parametrize("way", ["parts", "dsn", "dsn-raw", "query", "not-used"])
 def test_db_7_no_command_or_answer_shows_the_password(secret, way, monkeypatch, capsys, tmp_path):
     from urllib.parse import quote
 
@@ -226,9 +226,8 @@ def test_db_7_no_command_or_answer_shows_the_password(secret, way, monkeypatch, 
     monkeypatch.setattr(harness, "RUNS_DIR", str(tmp_path / "runs"))
     monkeypatch.setenv("PGCONNECT_TIMEOUT", "2")
     monkeypatch.setenv("HPH_DEBUG", "1")
+    monkeypatch.setenv("DATABASE_BACKEND", "sqlite" if way == "not-used" else "postgres")
     if way == "parts":
-        for k, v in {"BACKEND": "postgres"}.items():
-            monkeypatch.setenv(f"DATABASE_{k}", v)
         for k, v in {"PORT": "1", "PASSWORD": secret}.items():
             monkeypatch.setenv(f"POSTGRES_{k}", v)
     elif way == "query":
@@ -248,13 +247,14 @@ def test_db_7_a_wrong_password_is_not_repeated_by_the_server_error(pg_server):
     from urllib.parse import urlsplit
 
     at = urlsplit(pg_server)
-    out = hph("list", env={"DATABASE_DSN": f"postgresql://{at.username}:wrong-hunter2@{at.hostname}:{at.port}{at.path}"})
+    out = hph("list", env={"DATABASE_BACKEND": "postgres", "DATABASE_DSN": f"postgresql://{at.username}:wrong-hunter2@{at.hostname}:{at.port}{at.path}"})
     assert out.returncode != 0 and "PostgreSQL does not let hph in" in out.stderr and "hunter2" not in out.stdout + out.stderr
 
 
 def test_db_7_the_daemon_log_shows_no_password(monkeypatch, tmp_path, capsys):
     from hypo_harness import daemon
 
+    monkeypatch.setenv("DATABASE_BACKEND", "postgres")
     monkeypatch.setenv("DATABASE_DSN", "postgresql://quant:hunter2secret@127.0.0.1:1/x")
     monkeypatch.setenv("PGCONNECT_TIMEOUT", "2")
     server = daemon.Server(tmp_path / "run", idle=1, warm_model=False)

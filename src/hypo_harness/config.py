@@ -2,8 +2,8 @@
 
 The database settings are the contract that dth, hph and fsh share (rules DB-1 to DB-7, docs/CONFIGURATION.md):
 
-    DATABASE_BACKEND   sqlite (default) | postgres (also: postgresql, pg)
-    DATABASE_DSN       explicit DSN (sqlite:///<path> or postgresql://...). Wins over everything below.
+    DATABASE_BACKEND   sqlite (default) | postgres (also: postgresql, pg). It alone decides the backend
+    DATABASE_DSN       explicit DSN (sqlite:///<path> or postgresql://...). Wins over everything below; one of the other backend is not used
     DATABASE_DIR       folder of the SQLite files of the three tools (default ~/.lazyquant/db); the file of this one is hph.db
     POSTGRES_HOST / POSTGRES_PORT / POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB / POSTGRES_SSLMODE    (user and database default to lazyquant)
 
@@ -28,7 +28,7 @@ from typing import NamedTuple
 from urllib.parse import quote, unquote, urlsplit
 
 DEFAULT_EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
-DEFAULT_DTH_URL = "http://dth.equitysi.local"
+DEFAULT_DTH_URL = "http://localhost:9876"        # where dth answers with its own defaults; compose.traefik.yaml has the name behind Traefik
 DEFAULT_HOST, DEFAULT_PORT = "127.0.0.1", 9877
 SQLITE_BACKEND, POSTGRES_BACKEND = "sqlite", "postgres"
 DB_FILE = "hph.db"
@@ -113,25 +113,41 @@ def dth_url(env=None) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ database
-def _explicit_dsn(env=None) -> str:
-    """HPH_SCRATCH_DSN is set by `hph recheck` alone, for the pipeline it runs in a copy. It is no DATABASE_* variable, because dth reads those too."""
-    return _env("HPH_SCRATCH_DSN", env) or _env("DATABASE_DSN", env) or _env("DATABASE_URL", env)
+def _given_dsn(env=None) -> tuple[str, str]:
+    """-> (variable, DSN) as it is set, whichever backend it is for; two empty words when there is none.
+
+    HPH_SCRATCH_DSN is set by `hph recheck` alone, for the pipeline it runs in a copy. It is no DATABASE_* variable, because dth reads those too."""
+    return next(((n, _env(n, env)) for n in ("HPH_SCRATCH_DSN", "DATABASE_DSN", "DATABASE_URL") if _env(n, env)), ("", ""))
+
+
+def _explicit_dsn(env=None) -> tuple[str, str]:
+    """-> (variable, DSN) when the one that is set is for the backend in use."""
+    name, raw = _given_dsn(env)
+    return (name, raw) if raw and _dsn_backend(raw) == backend(env) else ("", "")
 
 
 def backend(env=None) -> str:
-    """The configured backend (DB-1). An explicit DATABASE_DSN decides by its scheme and must agree with DATABASE_BACKEND when both are set."""
-    declared = _env("DATABASE_BACKEND", env).lower() or None
+    """The configured backend (DB-1), as dth and fsh choose it: DATABASE_BACKEND alone decides, never the scheme of a DSN."""
+    declared = _env("DATABASE_BACKEND", env).lower() or SQLITE_BACKEND
     if declared in ("postgresql", "pg"):
         declared = POSTGRES_BACKEND
-    if declared not in (None, SQLITE_BACKEND, POSTGRES_BACKEND):
+    if declared not in (SQLITE_BACKEND, POSTGRES_BACKEND):
         raise ConfigError(f"DATABASE_BACKEND must be 'sqlite' or 'postgres', got {declared!r}")
-    explicit = _explicit_dsn(env)
-    if explicit:
-        found = parse_dsn(explicit)[0]
-        if declared and declared != found and not _env("HPH_SCRATCH_DSN", env):
-            raise ConfigError(f"DATABASE_BACKEND={declared} does not match the scheme of DATABASE_DSN ({found})")
-        return found
-    return declared or SQLITE_BACKEND
+    scratch = _env("HPH_SCRATCH_DSN", env)
+    return _dsn_backend(scratch) if scratch else declared
+
+
+def unused_dsn(env=None) -> str:
+    """One line for a person whose DSN is for the other backend: it names the setting and never the value. Empty when there is nothing to say; never raises."""
+    name, raw = _given_dsn(env)
+    try:
+        if not raw or _dsn_backend(raw) == backend(env):
+            return ""
+    except ConfigError:                                      # said where the database is opened
+        return ""
+    if backend(env) == SQLITE_BACKEND:
+        return f"{name} names PostgreSQL and is not used: set DATABASE_BACKEND=postgres to use it"
+    return f"{name} names a SQLite file and is not used: DATABASE_BACKEND is postgres"
 
 
 def default_database_dir() -> Path:
@@ -150,11 +166,9 @@ class SqliteChoice(NamedTuple):
 
 def sqlite_choice(env=None) -> SqliteChoice:
     """Which SQLite file, first match wins (DB-4). An older file is used where it is: nothing here moves, copies or deletes one."""
-    explicit = _explicit_dsn(env)
-    if explicit:
-        kind, target = parse_dsn(explicit)
-        if kind == SQLITE_BACKEND:
-            return SqliteChoice(target, next(n for n in ("HPH_SCRATCH_DSN", "DATABASE_DSN", "DATABASE_URL") if _env(n, env)))
+    name, explicit = _explicit_dsn(env)
+    if explicit and _dsn_backend(explicit) == SQLITE_BACKEND:
+        return SqliteChoice(parse_dsn(explicit)[1], name)
     for name in ("SQLITE_PATH", "HYPOQ_DB"):
         if _env(name, env):
             return SqliteChoice(str(Path(_env(name, env)).expanduser()), name)
@@ -182,7 +196,7 @@ def other_sqlite_files(env=None) -> list[str]:
 
 def postgres_defaults_used(env=None) -> list[str]:
     """Which of POSTGRES_USER / POSTGRES_DB fall back to the default, whose value changed from hph to lazyquant after version 3.0."""
-    if _explicit_dsn(env):
+    if _explicit_dsn(env)[1]:
         return []
     return [name for name in ("POSTGRES_USER", "POSTGRES_DB") if not _env(name, env)]
 
@@ -211,29 +225,35 @@ def postgres_dsn(env=None) -> str:
 
 
 def dsn(env=None) -> str:
-    """DATABASE_DSN when set, otherwise built from the SQLite file (DB-4) or the POSTGRES_* variables (DB-3)."""
-    explicit = _explicit_dsn(env)
-    kind = backend(env)
+    """DATABASE_DSN when it is for the backend in use, otherwise built from the SQLite file (DB-4) or the POSTGRES_* variables (DB-3)."""
+    explicit = _explicit_dsn(env)[1]
     if explicit:
+        parse_dsn(explicit)                                  # a mistake in it is said here
         return explicit
-    return f"sqlite:///{sqlite_path(env)}" if kind == SQLITE_BACKEND else postgres_dsn(env)
+    return f"sqlite:///{sqlite_path(env)}" if backend(env) == SQLITE_BACKEND else postgres_dsn(env)
+
+
+def _dsn_backend(raw: str) -> str:
+    """The backend a DSN is for, by its scheme alone. A bare path is a sqlite file."""
+    scheme, url, _ = raw.partition("://")
+    if url:
+        if scheme.lower() not in ("sqlite", "postgresql", "postgres"):
+            raise ConfigError(f"unsupported database scheme {scheme!r} (sqlite:/// or postgresql://)")
+        return SQLITE_BACKEND if scheme.lower() == "sqlite" else POSTGRES_BACKEND
+    if re.search(r"\b(host|user|password|dbname)\s*=", raw):
+        raise ConfigError("DATABASE_DSN must be a URL (postgresql://user:password@host:port/database), not key=value words")
+    return SQLITE_BACKEND
 
 
 def parse_dsn(value: str) -> tuple[str, str]:
     """-> (backend, target). The target is a file path for sqlite and the full URL for postgres. A bare path is a sqlite file."""
     raw = value.strip()
-    if raw.startswith(("postgresql://", "postgres://")):
+    kind = _dsn_backend(raw)
+    scheme, url, rest = raw.partition("://")
+    if kind == POSTGRES_BACKEND:
         _check_url(raw)
-        return POSTGRES_BACKEND, raw
-    if raw.startswith("sqlite:///"):
-        return SQLITE_BACKEND, raw[len("sqlite:///"):]      # sqlite:////abs/path -> /abs/path, sqlite:///rel.db -> rel.db
-    if raw.startswith("sqlite://"):
-        return SQLITE_BACKEND, raw[len("sqlite://"):]
-    if "://" in raw:
-        raise ConfigError(f"unsupported database scheme {raw.split('://', 1)[0]!r} (sqlite:/// or postgresql://)")
-    if re.search(r"\b(host|user|password|dbname)\s*=", raw):
-        raise ConfigError("DATABASE_DSN must be a URL (postgresql://user:password@host:port/database), not key=value words")
-    return SQLITE_BACKEND, raw
+        return kind, scheme.lower() + url + rest             # the driver knows the scheme in small letters only
+    return kind, rest.removeprefix("/") if url else raw      # sqlite:////abs/path -> /abs/path, sqlite:///rel.db -> rel.db
 
 
 def _check_url(raw: str) -> None:

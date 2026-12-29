@@ -55,6 +55,8 @@ def status_info(deep: bool = False) -> dict[str, Any]:
     try:
         kind = config.backend()
         db_info: dict[str, Any] = {"backend": kind, "dsn": config.redact(config.dsn()), "reachable": False}
+        if config.unused_dsn():
+            db_info["unused_setting"] = config.unused_dsn()
         if kind == config.SQLITE_BACKEND:
             db_info.update(chosen_by=config.sqlite_choice().why, other_files=config.other_sqlite_files())
     except config.ConfigError as exc:

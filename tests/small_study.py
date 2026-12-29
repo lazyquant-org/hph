@@ -149,7 +149,7 @@ class World:
         self.register([{"table": TABLE, "market": "us", "data_to": "2027-01-03", "collected_at": "2027-01-04T06:00:00Z", "version": 4, "rows": 3, "source": "invented"}])
         self.write_numbers(first)
         self.write_pipeline(with_period=with_period)
-        self.env = {**os.environ, "HPH_ROOT": self.root, "DTH_HOME": self.home, "DTH_BIN": os.path.join(self.base, "dth-stand-in"), "DATABASE_DSN": dsn, "HPH_NO_DAEMON": "1",
+        self.env = {**os.environ, "HPH_ROOT": self.root, "DTH_HOME": self.home, "DTH_BIN": os.path.join(self.base, "dth-stand-in"), "DATABASE_BACKEND": dsn.split(":")[0], "DATABASE_DSN": dsn, "HPH_NO_DAEMON": "1",
                     "TECTONIC_BIN": os.path.join(self.base, "tectonic-stand-in"), "PYTHONPATH": os.pathsep.join([self.package, SRC])}
 
     # ---------------------------------------------------------------- the files

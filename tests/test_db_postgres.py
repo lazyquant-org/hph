@@ -13,6 +13,7 @@ from hypo_harness import config, db, postgres_backend
 @pytest.fixture
 def pg(pg_dsn, monkeypatch):
     """The environment points at an empty database."""
+    monkeypatch.setenv("DATABASE_BACKEND", "postgres")
     monkeypatch.setenv("DATABASE_DSN", pg_dsn)
     return pg_dsn
 
