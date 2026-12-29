@@ -4,6 +4,8 @@
 services:
   hph-web:
     ports: !reset []
+    environment:
+      NEXT_PUBLIC_DTH_URL: ${NEXT_PUBLIC_DTH_URL:-${NEXT_PUBLIC_DH_URL:-http://dth.equitysi.local}}        # dth behind the same Traefik
     networks:
       - traefik
     labels:

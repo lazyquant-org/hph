@@ -201,7 +201,7 @@ def test_hph_r1_tables_of_an_older_hph_in_public_are_used_where_they_are(pg_dsn)
 
     data = old.write_postgres(pg_dsn, 300)
     before = everything()
-    env = {"DATABASE_DSN": pg_dsn}
+    env = {"DATABASE_BACKEND": "postgres", "DATABASE_DSN": pg_dsn}
     out = hph("doctor", "--json", env=env)
     checks = {c["check"]: c for c in json.loads(out.stdout)["checks"]}
     assert out.returncode == 0 and checks["database schema"]["detail"].startswith("public"), out.stderr

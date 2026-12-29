@@ -7,6 +7,7 @@ import time
 
 import pytest
 
+from hph_process import hph
 from hypo_harness import __version__, cli, config
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -155,13 +156,14 @@ def test_status_and_doctor(loaded, capsys):
     info = json.loads(capsys.readouterr().out)
     assert info["database"]["backend"] == "sqlite" and info["database"]["hypotheses"] == 22 and info["vector"]["engine"] in ("sqlite-vec", "numpy")
     assert info["embedding"]["model"] == "BAAI/bge-small-en-v1.5" and info["embedding"]["language"] == "English only"
-    assert info["daemon"]["running"] is False and info["dth"]["available"] is False and info["dth_url"] == "http://dth.equitysi.local"
+    assert info["daemon"]["running"] is False and info["dth"]["available"] is False and info["dth_url"] == "http://localhost:9876"
     assert cli.run(["doctor"]) == 0                           # dth missing is a warning, not a failure
     out = capsys.readouterr().out
     assert "warn" in out and "dth command" in out
 
 
 def test_doctor_fails_when_the_database_is_unreachable(monkeypatch, capsys):
+    monkeypatch.setenv("DATABASE_BACKEND", "postgres")
     monkeypatch.setenv("DATABASE_DSN", "postgresql://hph@127.0.0.1:1/hph")           # nothing listens on port 1
     monkeypatch.setenv("PGCONNECT_TIMEOUT", "2")
     assert cli.run(["doctor", "--json"]) == 1
@@ -169,14 +171,52 @@ def test_doctor_fails_when_the_database_is_unreachable(monkeypatch, capsys):
     assert checks["database"]["ok"] is False
 
 
-def test_a_conflicting_configuration_is_one_line(monkeypatch, capsys):
-    monkeypatch.setenv("DATABASE_BACKEND", "sqlite")
-    monkeypatch.setenv("DATABASE_DSN", "postgresql://x@h/db")
-    assert cli.run(["list"]) == 1
-    assert "does not match" in capsys.readouterr().err
+UNUSED = "postgresql://quant:hunter2secret@127.0.0.1:1/hph"                          # nothing listens on port 1
+
+
+@pytest.mark.parametrize("backend", [None, "sqlite"])
+def test_a_dsn_of_the_other_backend_is_not_used_and_one_line_says_so(backend, tmp_path):
+    env = {"DATABASE_DSN": UNUSED, **({"DATABASE_BACKEND": backend} if backend else {})}
+    out = hph("list", "--json", env=env)
+    assert (out.returncode, json.loads(out.stdout)) == (0, []) and (tmp_path / "hph-home" / "hph.db").is_file()
+    line, = out.stderr.splitlines()
+    assert line == "hph: DATABASE_DSN names PostgreSQL and is not used: set DATABASE_BACKEND=postgres to use it"
+
+
+def test_a_sqlite_dsn_is_not_used_with_postgres(tmp_path):
+    env = {"DATABASE_BACKEND": "postgres", "DATABASE_DSN": f"sqlite:///{tmp_path / 'mine.db'}", "POSTGRES_PORT": "1", "PGCONNECT_TIMEOUT": "2"}
+    out = hph("list", env=env)
+    first, second = out.stderr.splitlines()[:2]
+    assert first == "hph: DATABASE_DSN names a SQLite file and is not used: DATABASE_BACKEND is postgres"
+    assert out.returncode != 0 and "PostgreSQL does not let hph in" in second and not (tmp_path / "mine.db").exists()
+
+
+def test_doctor_names_the_setting_of_a_dsn_that_is_not_used():
+    out = hph("doctor", env={"DATABASE_DSN": UNUSED})
+    line, = [x for x in out.stdout.splitlines() if "not used" in x]
+    assert out.returncode == 0 and line.startswith("warn") and "set DATABASE_BACKEND=postgres" in line and "hunter2secret" not in out.stdout + out.stderr
+    checks = json.loads(hph("doctor", "--json", env={"DATABASE_DSN": UNUSED}).stdout)["checks"]
+    assert [c["ok"] for c in checks if c["check"] == "database setting"] == [False]
+    assert "database setting" not in hph("doctor").stdout
+
+
+def test_a_command_without_the_database_says_nothing_about_it():
+    assert hph("reports", env={"DATABASE_DSN": UNUSED}).stderr == ""
+
+
+def test_a_study_that_saves_its_result_says_which_dsn_is_not_used(tmp_path, monkeypatch, capsys):
+    from hypo_harness import db, pipeline
+
+    monkeypatch.setenv("DATABASE_DSN", UNUSED)
+    monkeypatch.setattr(pipeline, "compile_pdf", lambda *a, **k: "main.pdf")
+    study = tmp_path / "researches" / "res_900_invented"
+    pipeline.finalize(str(study), 0.0, "Invented", "REJECTED", {"n": 1}, {"problem": "p", "method": "m", "results": "r", "conclusion": "c"}, "body", "", "s", "n", "a", "macro",
+                      ["invented"], "m", "x", 1.0, 0.5, "f")
+    assert "DATABASE_BACKEND=postgres" in capsys.readouterr().err and [h["title"] for h in db.list_hypotheses()] == ["Invented"]
 
 
 def test_status_never_prints_the_database_password(monkeypatch, capsys):
+    monkeypatch.setenv("DATABASE_BACKEND", "postgres")
     monkeypatch.setenv("DATABASE_DSN", "postgresql://quant:hunter2secret@127.0.0.1:1/hph")
     monkeypatch.setenv("PGCONNECT_TIMEOUT", "2")
     cli.run(["status"])

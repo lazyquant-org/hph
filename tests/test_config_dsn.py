@@ -25,15 +25,73 @@ def test_sqlite_path_precedence(monkeypatch, tmp_path):
 
 
 def test_explicit_dsn_wins_over_everything(monkeypatch):
-    monkeypatch.setenv("SQLITE_PATH", "/ignored.db")
+    monkeypatch.setenv("DATABASE_BACKEND", "postgres")
+    monkeypatch.setenv("POSTGRES_HOST", "ignored")
     monkeypatch.setenv("DATABASE_DSN", "postgresql://u:p@db.example:6543/x")
     assert config.dsn() == "postgresql://u:p@db.example:6543/x"
-    assert config.backend() == "postgres"                               # the scheme decides when no backend is declared
 
 
-def test_legacy_database_url_is_still_read(monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", "postgres://u:p@h/db")
-    assert config.backend() == "postgres" and config.dsn() == "postgres://u:p@h/db"
+# ------------------------------------------------------------------------------------------------ DB-1: DATABASE_BACKEND decides, as in dth and fsh
+SQLITE_DSN, POSTGRES_DSN = "sqlite:////data/mine.db", "postgresql://u:hunter2secret@h:5/d"
+PARTS_DSN = "postgresql://lazyquant@127.0.0.1:5432/lazyquant"
+PAIRS = [                                                   # DATABASE_BACKEND, DSN -> the backend, the database (None: the default file), the setting to change
+    (None, None, "sqlite", None, None),
+    (None, SQLITE_DSN, "sqlite", SQLITE_DSN, None),
+    (None, POSTGRES_DSN, "sqlite", None, "set DATABASE_BACKEND=postgres"),
+    ("sqlite", None, "sqlite", None, None),
+    ("sqlite", SQLITE_DSN, "sqlite", SQLITE_DSN, None),
+    ("sqlite", POSTGRES_DSN, "sqlite", None, "set DATABASE_BACKEND=postgres"),
+    ("postgres", None, "postgres", PARTS_DSN, None),
+    ("postgres", SQLITE_DSN, "postgres", PARTS_DSN, "DATABASE_BACKEND is postgres"),
+    ("postgres", POSTGRES_DSN, "postgres", POSTGRES_DSN, None),
+]
+
+
+@pytest.mark.parametrize("name", ["DATABASE_DSN", "DATABASE_URL"])
+@pytest.mark.parametrize("backend, given, kind, used, advice", PAIRS)
+def test_every_pair_of_backend_and_dsn(name, backend, given, kind, used, advice, tmp_path):
+    env = {"HPH_HOME": str(tmp_path), **({"DATABASE_BACKEND": backend} if backend else {}), **({name: given} if given else {})}
+    assert (config.backend(env), config.dsn(env)) == (kind, used or f"sqlite:///{tmp_path / 'hph.db'}")
+    said = config.unused_dsn(env)
+    if advice is None:
+        assert said == ""
+    else:
+        assert said.startswith(f"{name} names ") and "is not used" in said and advice in said and "\n" not in said
+        assert "hunter2secret" not in said and given not in said
+
+
+def test_a_dsn_that_is_not_used_is_not_checked_and_its_password_is_never_shown():
+    env = {"DATABASE_DSN": "postgresql://u:hun/ter2#sec@ret@h:x/d"}               # no valid address: with DATABASE_BACKEND=postgres that is an error
+    assert config.backend(env) == "sqlite" and "ter2" not in config.dsn(env) + config.unused_dsn(env)
+    with pytest.raises(config.ConfigError, match="no valid URL") as exc:
+        config.dsn({**env, "DATABASE_BACKEND": "postgres"})
+    assert "ter2" not in str(exc.value)
+
+
+@pytest.mark.parametrize("backend", ["", "sqlite", "postgres"])
+def test_a_dsn_of_no_known_kind_is_an_error_with_every_backend(backend):
+    for given in ("mysql://u:hunter2secret@h/d", "host=h user=u password=hunter2secret"):
+        with pytest.raises(config.ConfigError) as exc:
+            config.dsn({"DATABASE_BACKEND": backend, "DATABASE_DSN": given})
+        assert "hunter2secret" not in str(exc.value)
+        assert config.unused_dsn({"DATABASE_BACKEND": backend, "DATABASE_DSN": given}) == ""      # the error says it
+
+
+def test_the_scheme_is_read_as_dth_reads_it():
+    env = {"DATABASE_BACKEND": "pg", "DATABASE_DSN": "PostgreSQL://u@h/d"}
+    assert config.parse_dsn(config.dsn(env)) == ("postgres", "postgresql://u@h/d")
+    assert config.unused_dsn({"DATABASE_DSN": "PostgreSQL://u@h/d"})
+
+
+# ------------------------------------------------------------------------------------------------ the link to the dashboard of dth
+@pytest.mark.parametrize("env, url", [
+    ({}, "http://localhost:9876"),
+    ({"NEXT_PUBLIC_DTH_URL": " "}, "http://localhost:9876"),
+    ({"NEXT_PUBLIC_DH_URL": "http://older.example.test"}, "http://older.example.test"),
+    ({"NEXT_PUBLIC_DH_URL": "http://older.example.test", "NEXT_PUBLIC_DTH_URL": "http://dth.example.test"}, "http://dth.example.test"),
+])
+def test_the_link_to_dth(env, url):
+    assert config.dth_url(env) == url
 
 
 def test_postgres_dsn_defaults(monkeypatch):
@@ -60,13 +118,6 @@ def test_backend_value_is_validated(monkeypatch):
     monkeypatch.setenv("DATABASE_BACKEND", "mysql")
     with pytest.raises(config.ConfigError, match="sqlite' or 'postgres"):
         config.backend()
-
-
-def test_backend_and_dsn_must_agree(monkeypatch):
-    monkeypatch.setenv("DATABASE_BACKEND", "sqlite")
-    monkeypatch.setenv("DATABASE_DSN", "postgresql://u@h/db")
-    with pytest.raises(config.ConfigError, match="does not match"):
-        config.dsn()
 
 
 def test_postgres_port_must_be_numeric(monkeypatch):
