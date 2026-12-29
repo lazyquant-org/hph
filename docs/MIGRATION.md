@@ -10,6 +10,8 @@ On the first command it gets two new tables; before that a copy is saved beside 
 | data-harness, command `dh`, package `data_harness` | dth, command `dth`, package `dth`. An installation with the older name still works: hph looks for `dth` first, then for `dh`. `import data_harness` in an existing study goes on working through dth |
 | `DH_BIN`, `DH_HOME`, `NEXT_PUBLIC_DH_URL`, `DATA_HARNESS_SPEC` | `DTH_BIN`, `DTH_HOME`, `NEXT_PUBLIC_DTH_URL`, `DTH_SPEC`; the older ones are read when these are not set |
 | `POSTGRES_USER` and `POSTGRES_DB` default to `hph` | they default to `lazyquant`. **If you left them unset** with PostgreSQL, set `POSTGRES_USER=hph` and `POSTGRES_DB=hph` in `.env` to keep using your database; `hph` says so when it cannot log in or finds an empty database |
+| a `postgresql://` `DATABASE_DSN` (or the older `DATABASE_URL`) alone chooses PostgreSQL | `DATABASE_BACKEND` alone decides, as in dth and fsh, and it is `sqlite` when it is not set. **If you set only a DSN or `DATABASE_URL`, add `DATABASE_BACKEND=postgres`**. Without it hph uses the SQLite file and says so in one line on stderr and in `hph doctor`; nothing in your PostgreSQL database changes. A DSN that does not match `DATABASE_BACKEND` was an error and is now not used |
+| the link to the dashboard of dth is `http://dth.equitysi.local` | it is `http://localhost:9876`, where dth answers by default; with `make up-traefik` it stays `http://dth.equitysi.local`. **A `.env` copied from the older `.env.example` has the older address**: remove the line `NEXT_PUBLIC_DTH_URL=http://dth.equitysi.local` |
 | PostgreSQL tables in the schema `public` | a new database gets the schema `hph`. Existing tables in `public` are used there |
 | `status` of the API: `data_harness`, `dh_url` | `dth`, `dth_url`; the older keys are still answered |
 | Docker: state in `/var/lib/hph/state`, lake in `/var/lib/hph/dh` | the container sees `~/.cache/equitysi-hph` and the database folder at the same places below its home, and the lake in `/var/lib/hph/.lazyquant/dth`. `make up` does this for you |
@@ -28,7 +30,7 @@ On the first command it gets two new tables; before that a copy is saved beside 
 | package `hypoq/` | `src/hypo_harness/`; `hypoq/` is a shim whose modules *are* the `hypo_harness` ones (`import hypoq.db` still works, monkeypatching one patches both) |
 | `python run.py --search/--list/--audit/--agents/--web` | `hph search/list/audit/run/web`; `run.py` and `api.py` are thin wrappers |
 | `make db-import / db-migrate / db-export` | the same targets, now `hph db-import / db-migrate / db-export` |
-| `hypoq.db` (SQLite file or `DATABASE_URL`) | `DATABASE_BACKEND` + `DATABASE_DSN` / `SQLITE_PATH` / `POSTGRES_*` ([`CONFIGURATION.md`](CONFIGURATION.md)); `HYPOQ_DB` and `DATABASE_URL` are still read |
+| `hypoq.db` (SQLite file or `DATABASE_URL`) | `DATABASE_BACKEND` + `DATABASE_DSN` / `SQLITE_PATH` / `POSTGRES_*` ([`CONFIGURATION.md`](CONFIGURATION.md)); `HYPOQ_DB` and `DATABASE_URL` are still read, a PostgreSQL `DATABASE_URL` with `DATABASE_BACKEND=postgres` |
 | sentence-transformers `all-MiniLM-L6-v2` (+ optional Gemini) | fastembed `BAAI/bge-small-en-v1.5`, English only, no network calls other than the one-time model download. Run `hph db-migrate` once on an old database |
 | `torch`, `gymnasium`, `stable-baselines3` in the core install | `uv sync --inexact --extra research` |
 | `data/` (70 Parquet files) and the ingestion scripts (`download_all`, `ingest_*`, `build_*`, `verify_datasets`, ...) | removed: all data comes from dth |

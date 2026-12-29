@@ -67,13 +67,13 @@ Details: [`docs/CLI_AND_DAEMON.md`](docs/CLI_AND_DAEMON.md) (lazy imports, the w
 ```bash
 DATABASE_BACKEND=sqlite      # default: ~/.lazyquant/db/hph.db (DATABASE_DIR, SQLITE_PATH; an older ~/.cache/equitysi-hph/hph.db is used where it is), vec0 KNN with an exact NumPy fallback and FTS5
 DATABASE_BACKEND=postgres    # POSTGRES_HOST/PORT/USER/PASSWORD/DB/SSLMODE -> postgresql://..., schema hph, vector(384) and the cosine operator <=>
-DATABASE_DSN=...             # explicit DSN, wins over everything
+DATABASE_DSN=...             # explicit DSN of that backend, wins over the settings above; DATABASE_BACKEND alone decides, so a DSN of the other backend is not used
 ```
 SQLAlchemy 2 is the one interface to both. All variables are documented in [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) and [`.env.example`](.env.example). The database is rebuilt from the committed raw records (`researches/*/results/hypothesis_record.json`) by `hph db-import`.
 
 ## Dashboard and Traefik
 
-`hph web` (or `make up`) serves the Next.js dashboard on port `9877`. Every route of the dashboard runs `hph api ...`; Node never opens the database or the data lake. It shows hypotheses, semantic search, the live dth tables, the PDF reports and a status bar (backend, vector engine, embedding model, link to dth at `NEXT_PUBLIC_DTH_URL`, default `http://dth.equitysi.local`).
+`hph web` (or `make up`) serves the Next.js dashboard on port `9877`. Every route of the dashboard runs `hph api ...`; Node never opens the database or the data lake. It shows hypotheses, semantic search, the live dth tables, the PDF reports and a status bar (backend, vector engine, embedding model, link to dth at `NEXT_PUBLIC_DTH_URL`, default `http://localhost:9876`, behind Traefik `http://dth.equitysi.local`).
 It answers on this computer only. `HPH_HOST=0.0.0.0` opens it to a network, for `hph web` and `make up` alike. **There is no login**: anyone who can reach the port sees your hypotheses and data ([`docs/DEPLOY_TRAEFIK.md`](docs/DEPLOY_TRAEFIK.md#who-can-reach-it)).
 
 ```bash
