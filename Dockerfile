@@ -52,4 +52,4 @@ USER hph
 EXPOSE 9877
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
   CMD python -c "import urllib.request,os;urllib.request.urlopen('http://127.0.0.1:%s/api/healthz'%os.environ.get('PORT','9877'),timeout=4)" || exit 1
-CMD ["node", "web/server.js"]
+CMD ["node", "--import", "/app/web/address.mjs", "web/server.js"]

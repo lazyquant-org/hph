@@ -4,6 +4,8 @@
     "../../src/hypo_harness/recheck_rules.py",
     "../../src/hypo_harness/results.py",
     "../../src/hypo_harness/sqlite_backend.py",
+    "../../src/hypo_harness/webstack.py",
+    "../../web/address.mjs",
     "logic/**",
     "tla/**"
   ],
@@ -15,7 +17,8 @@
   ],
   "tests": [
     {"command": {"run": ["uv", "run", "--frozen", "python", "-m", "pytest", "-p", "no:cacheprovider", "-q", "-rA", "tests/logic/test_recheck_logic.py"], "dir": "../.."}, "results": "pytest", "only": ["-k", "{test}"], "files": ["test_recheck_logic.py"], "timeout": 1800},
-    {"command": {"run": ["uv", "run", "--frozen", "python", "-m", "pytest", "-p", "no:cacheprovider", "-q", "-rA", "tests/logic/test_upgrade_logic.py"], "dir": "../.."}, "results": "pytest", "only": ["-k", "{test}"], "files": ["test_upgrade_logic.py"], "timeout": 1800}
+    {"command": {"run": ["uv", "run", "--frozen", "python", "-m", "pytest", "-p", "no:cacheprovider", "-q", "-rA", "tests/logic/test_upgrade_logic.py"], "dir": "../.."}, "results": "pytest", "only": ["-k", "{test}"], "files": ["test_upgrade_logic.py"], "timeout": 1800},
+    {"command": {"run": ["uv", "run", "--frozen", "python", "-m", "pytest", "-p", "no:cacheprovider", "-q", "-rA", "tests/logic/test_address_logic.py"], "dir": "../.."}, "results": "pytest", "only": ["-k", "{test}"], "files": ["test_address_logic.py"], "timeout": 1800}
   ],
   "tla": [
     {"name": "recheck", "dir": "tla", "module": "RecheckRules", "statements": ["tla/RecheckRules.tla"], "small": "recheck_small.cfg", "full": "recheck_full.cfg", "runs": {"record": ["uv", "run", "--frozen", "python", "-m", "logic.recheck_record", "{out}"], "module": "RecheckRun", "config": "recheck_run.cfg", "damage": [{"run": "the_lock_is_lost", "do": "drop", "at": {"event": "lose"}}, {"run": "calm", "do": "swap", "at": {"event": "begin"}}, {"run": "the_lock_is_lost", "do": "change", "at": {"event": "finish", "ok": false}, "set": {"ok": true}}, {"run": "two_at_once", "do": "double", "at": {"event": "begin"}}], "saved": {"dir": "logic/saved/recheck", "test": "test_saved_recheck_runs"}}},
@@ -31,7 +34,9 @@
     {"id": "REC-R6", "rule": "REC-6: The answer separates the days that are new since the last result from the days both share, where the pipeline can be run for a period; else it says that this is not possible.", "source": "issue HPH-05, Notes", "allowed": "data to 3 January, then to 9 January: 4 January is new, 3 January is shared", "refused": "the same story: 3 January is in both parts, or 4 January in none", "tests": ["test_rec_6_each_day_is_new_or_shared_and_never_both"]},
     {"id": "REC-R7", "rule": "REC-7: Two runs of the same hypothesis at once: the second stops with a clear message.", "source": "issue HPH-05, Notes", "allowed": "one process tests, a second one asks: the second ends, and one result is saved", "refused": "the same story: two results", "tests": ["test_rec_7_the_second_of_two_does_nothing", "test_two_rounds_keep_rec_1_4_and_7"], "tla": {"model": "recheck", "properties": ["REC_7"], "off": {"Excl": "FALSE"}}},
     {"id": "REC-R8", "rule": "REC-8: The answer names the way of each source. For a local file the checksum takes the place of the version, and data_to is what the pipeline states and else unknown.", "source": "issue HPH-05, Notes", "allowed": "checksum x then y: the test runs; no stated day: unknown", "refused": "checksum x then y: no newer data", "tests": ["test_rec_8_a_local_file_counts_by_its_checksum"]},
-    {"id": "REC-R9", "rule": "REC-9: If a source is missing, nothing runs and the answer names it.", "source": "issue HPH-05, Notes", "allowed": "one of two files is gone, with --force: nothing runs, and the file is named", "refused": "the same story: the test runs on the other file", "tests": ["test_rec_9_a_missing_source_stops_everything_and_is_named"]}
+    {"id": "REC-R9", "rule": "REC-9: If a source is missing, nothing runs and the answer names it.", "source": "issue HPH-05, Notes", "allowed": "one of two files is gone, with --force: nothing runs, and the file is named", "refused": "the same story: the test runs on the other file", "tests": ["test_rec_9_a_missing_source_stops_everything_and_is_named"]},
+    {"id": "WEB-R1", "rule": "The dashboard answers a request exactly when it has one Host line, and that names an address, localhost, the host the server was given or a name in HPH_PUBLISHED_HOST. Any other request is refused before any work is done, on every route and with every method.", "source": "issue 16, Goal and Notes", "allowed": "Host localhost:9877, or hph.example.test when HPH_PUBLISHED_HOST is hph.example.test: 1 request does its work", "refused": "0 or 2 Host lines, or a name that no setting gives: 1 request does its work", "tests": ["test_web_1_the_dashboard_answers_at_its_own_names", "test_web_1_a_target_is_a_path", "test_web_1_the_settings_give_the_names", "test_web_1_the_message_names_the_setting", "test_web_1_the_server_starts_with_the_rules", "test_web_1_2_any_request"]},
+    {"id": "WEB-R2", "rule": "Data goes to the pages of the dashboard itself and to programs: a request with an Origin or Sec-Fetch-Site of another page gets none from /api/*. A link to a page of the dashboard opens it from anywhere.", "source": "issue 16, Goal, and the coordinator's brief on it", "allowed": "Host localhost:9877, Origin http://localhost:9877: 1 answer with data; Sec-Fetch-Site cross-site and GET /: 1 page", "refused": "Host localhost:9877, Origin http://localhost:3000, /api/status: 1 answer with data", "tests": ["test_web_2_data_goes_to_the_dashboard_itself_and_to_programs", "test_web_1_2_any_request"]}
   ],
   "faults": [
     {"id": "HPH-F1", "file": "../../src/hypo_harness/sqlite_backend.py", "find": "        file.change(missing)\n        file.commit()\n        return copy", "replace": "        file.commit()\n        file.change(missing)\n        return copy", "noticed_by": ["HPH-R1", "runs:upgrade"]},
@@ -45,7 +50,13 @@
     {"id": "REC-F7", "file": "../../src/hypo_harness/recheck_rules.py", "find": "timedelta(days=1)).isoformat(), None)", "replace": "timedelta(days=2)).isoformat(), None)", "noticed_by": ["REC-R6"]},
     {"id": "REC-F8", "file": "../../src/hypo_harness/recheck.py", "find": "        if not lock.acquire():", "replace": "        if lock.acquire() is None:", "noticed_by": ["REC-R7", "runs:recheck"]},
     {"id": "REC-F9", "file": "../../src/hypo_harness/recheck_rules.py", "find": "return (\"sha256\", source[\"sha256\"]) if source.get(\"sha256\") else None", "replace": "return (\"sha256\", bool(source[\"sha256\"])) if source.get(\"sha256\") else None", "noticed_by": ["REC-R8"]},
-    {"id": "REC-F10", "file": "../../src/hypo_harness/recheck_rules.py", "find": "    if missing:\n", "replace": "    if missing and not force:\n", "noticed_by": ["REC-R9"]}
+    {"id": "REC-F10", "file": "../../src/hypo_harness/recheck_rules.py", "find": "    if missing:\n", "replace": "    if missing and not force:\n", "noticed_by": ["REC-R9"]},
+    {"id": "WEB-F1", "file": "../../web/address.mjs", "find": "(hosts.length === 1 && HOST.exec(hosts[0]))", "replace": "(hosts.length && HOST.exec(hosts[0]))", "noticed_by": ["WEB-R1"]},
+    {"id": "WEB-F2", "file": "../../web/address.mjs", "find": "NAMES.includes(name)", "replace": "name !== undefined", "noticed_by": ["WEB-R1"]},
+    {"id": "WEB-F3", "file": "../../src/hypo_harness/webstack.py", "find": "    node = [\"node\", \"--import\", (web / \"address.mjs\").as_uri()]", "replace": "    node = [\"node\"]", "noticed_by": ["WEB-R1"]},
+    {"id": "WEB-F4", "file": "../../web/address.mjs", "find": "(?!api(?:\\/|$))", "replace": "", "noticed_by": ["WEB-R2"]},
+    {"id": "WEB-F5", "file": "../../web/address.mjs", "find": "return own || link ? null", "replace": "return own ? null", "noticed_by": ["WEB-R2"]},
+    {"id": "WEB-F6", "file": "../../web/address.mjs", "find": " && sent(\"sec-fetch-site\").every((s) => s === \"same-origin\" || s === \"none\")", "replace": "", "noticed_by": ["WEB-R2"]}
   ],
   "assumptions": [
     {"text": "the system frees the lock of a process when it ends, however it ends", "guard": {"none": "tests/test_recheck_cli.py kills a real recheck and starts another one, on both backends; that suite is not part of this gate"}},
