@@ -175,8 +175,10 @@ def built_dashboard(tmp_path):
     server = os.path.join(web, ".next", "standalone", "server.js")
     if shutil.which("node") is None or not os.path.exists(server) or os.stat(server).st_mtime < webstack._newest(os.path.join(web, "src"), ()):
         pytest.skip("the dashboard is not built from these sources: cd web && npm ci && npm run build")
-    (tmp_path / "root").mkdir()
-    (tmp_path / "root" / "web").symlink_to(os.path.dirname(server))
+    built = tmp_path / "root" / "web"
+    shutil.copytree(os.path.dirname(server), built, ignore=shutil.ignore_patterns("node_modules"))
+    (built / "node_modules").symlink_to(os.path.join(os.path.dirname(server), "node_modules"))
+    (built / ".next" / "static").symlink_to(os.path.join(web, ".next", "static"))
     return tmp_path / "root"
 
 
