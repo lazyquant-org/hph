@@ -25,14 +25,34 @@ HPH_HOST=0.0.0.0 make up           # open to the network; the same for the dashb
 `HPH_HOST` is `0.0.0.0` or one IP address of the computer, in the shell or in `.env`. **There is no login**: anyone who can reach the port can read every hypothesis and paper and the tables of dth.
 Do it only on a network you trust, or put a reverse proxy with authentication in front. Docker writes its own firewall rules, so a firewall of the computer may not stop a port that is published this way.
 
+## The names it answers at
+The dashboard answers a request whose `Host` is one of these, with or without a port, and refuses every other one with `403`, also for papers, files, errors and the health check:
+
+- `localhost`;
+- an IP address, such as `127.0.0.1`, `[::1]` or the address of the computer in your network;
+- the host given with `HPH_HOST` or `hph web --host`;
+- a name in `HPH_PUBLISHED_HOST`. `make up-traefik` puts `HPH_TRAEFIK_HOST` there, and adds the names you set.
+
+Another name for the dashboard, such as the name of the computer in your network or of a proxy of your own, is one setting: the name alone, without `http://` and port.
+```bash
+HPH_PUBLISHED_HOST=hph.example.test HPH_HOST=0.0.0.0 hph web          # http://hph.example.test:9877; the same before `make up`
+HPH_PUBLISHED_HOST=hph.example.test,studies.example.test make up      # several names, separated by a comma
+```
+Each name has to match whole; there is no wildcard. Spaces around a name do not count, and an empty entry allows nothing. The setting of dth, `DTH_PUBLISHED_HOST`, takes one name.
+A proxy has to pass on the `Host` of the browser, as Traefik does.
+
+`/api/*`, with the papers and the previews of tables, gives data to the pages of the dashboard itself and to programs (`curl`, a script, a service). A request that a browser sends for the page of another site (`Origin`, `Sec-Fetch-Site`) gets `403`. A link from anywhere to the page of the dashboard opens it.
+
+The rules stand in `web/address.mjs`, which `hph web`, the image and `npm run dev` or `start` load before Next.js. A server that was started without this file answers nothing.
+
 ## Traefik (`compose.traefik.yaml`)
 Joins the external Docker network `${HPH_TRAEFIK_NETWORK:-traefik-network}` (`docker network create traefik-network`) and routes ``Host(`${HPH_TRAEFIK_HOST:-hph.equitysi.local}`)`` on the entrypoint `${HPH_TRAEFIK_ENTRYPOINT:-web}` to the container port `${HPH_PORT:-9877}`.
-The health check is `GET /api/healthz` (the dashboard is up and `hph` answers; it reads no data).
+The health check is `GET /api/healthz` (the dashboard is up and `hph` answers; it reads no data). Traefik asks it at the address of the container.
 The link to the dashboard of dth is `http://dth.equitysi.local` here, the name dth has behind the same Traefik; without this file it is `http://localhost:9876`. `NEXT_PUBLIC_DTH_URL` names another address, for example when dth has another host name.
 
 | variable | default |
 |---|---|
-| `HPH_TRAEFIK_HOST` | `hph.equitysi.local` (add `127.0.0.1 hph.equitysi.local` to `/etc/hosts` for a local Traefik) |
+| `HPH_TRAEFIK_HOST` | `hph.equitysi.local`, also [a name the dashboard answers at](#the-names-it-answers-at) (add `127.0.0.1 hph.equitysi.local` to `/etc/hosts` for a local Traefik) |
 | `HPH_TRAEFIK_NETWORK` | `traefik-network` |
 | `HPH_TRAEFIK_ENTRYPOINT` | `web` |
 | `HPH_PORT` | `9877` |

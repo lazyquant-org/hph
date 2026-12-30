@@ -16,6 +16,7 @@ On the first command it gets two new tables; before that a copy is saved beside 
 | `status` of the API: `data_harness`, `dh_url` | `dth`, `dth_url`; the older keys are still answered |
 | Docker: state in `/var/lib/hph/state`, lake in `/var/lib/hph/dh` | the container sees `~/.cache/equitysi-hph` and the database folder at the same places below its home, and the lake in `/var/lib/hph/.lazyquant/dth`. `make up` does this for you |
 | the dashboard listens on every address of the computer | on `127.0.0.1` only, for `hph web` and Docker. `HPH_HOST=0.0.0.0` opens it to the network, without a login. **A `.env` copied from the older `.env.example` has that line**: remove it to close the dashboard |
+| the dashboard answers at any name | at `localhost`, at an address, at the name of `HPH_TRAEFIK_HOST` behind Traefik, and at the names in `HPH_PUBLISHED_HOST`. **If you open it at another name**, such as the name of the computer in your network, set `HPH_PUBLISHED_HOST` to it ([`DEPLOY_TRAEFIK.md`](DEPLOY_TRAEFIK.md#the-names-it-answers-at)) |
 | Python 3.10 | Python 3.11 or 3.12, as dth asks for; `make install` makes the new environment |
 | `python .../run_pipeline.py`, with dth put into the environment by hand | `make install` puts dth there, and `uv run --no-sync python .../run_pipeline.py` runs a study ([`INSTALL.md`](../INSTALL.md#dth-in-your-studies)) |
 | the research skills in `.agents/skills/` | in `skills/`, with the prefix `hph-`; run `hph install` to get them into your agent. `.agents/skills/` is for developing hph |

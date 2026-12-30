@@ -15,6 +15,7 @@ Settings of hph alone:
     HPH_EMBEDDING_MODEL   fastembed model (default BAAI/bge-small-en-v1.5)
     HPH_NO_DAEMON / HPH_DAEMON_IDLE_SECS
     HPH_HOST / HPH_PORT   where the dashboard listens (default 127.0.0.1:9877, this computer only; HPH_HOST=0.0.0.0 opens it to the network, without a login)
+    HPH_PUBLISHED_HOST    the names it answers at besides localhost, addresses and HPH_HOST, with a comma between two (read by web/address.mjs)
     DTH_BIN / DTH_HOME / NEXT_PUBLIC_DTH_URL    where dth is; the older DH_BIN / DH_HOME / NEXT_PUBLIC_DH_URL are read when these are not set
 """
 

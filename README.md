@@ -75,6 +75,7 @@ SQLAlchemy 2 is the one interface to both. All variables are documented in [`doc
 
 `hph web` (or `make up`) serves the Next.js dashboard on port `9877`. Every route of the dashboard runs `hph api ...`; Node never opens the database or the data lake. It shows hypotheses, semantic search, the live dth tables, the PDF reports and a status bar (backend, vector engine, embedding model, link to dth at `NEXT_PUBLIC_DTH_URL`, default `http://localhost:9876`, behind Traefik `http://dth.equitysi.local`).
 It answers on this computer only. `HPH_HOST=0.0.0.0` opens it to a network, for `hph web` and `make up` alike. **There is no login**: anyone who can reach the port sees your hypotheses and data ([`docs/DEPLOY_TRAEFIK.md`](docs/DEPLOY_TRAEFIK.md#who-can-reach-it)).
+To open it at a name other than `localhost` or an address, set `HPH_PUBLISHED_HOST` to that name ([the names it answers at](docs/DEPLOY_TRAEFIK.md#the-names-it-answers-at)).
 
 ```bash
 make up-traefik     # docker compose -f docker-compose.yml -f compose.traefik.yaml up -d --build  ->  http://hph.equitysi.local

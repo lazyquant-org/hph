@@ -68,6 +68,7 @@ DATABASE_BACKEND=postgres POSTGRES_PASSWORD=... hph db-import
 | `HPH_NO_DAEMON` | (unset) | `1` turns the warm daemon off |
 | `HPH_DAEMON_IDLE_SECS` | `1800` | the daemon exits after this many idle seconds |
 | `HPH_HOST` (or `hph web --host`) | `127.0.0.1` | address of `hph web` and of the port that Docker publishes: this computer only. `0.0.0.0` opens both to the network, and there is **no login** ([`DEPLOY_TRAEFIK.md`](DEPLOY_TRAEFIK.md#who-can-reach-it)). Docker takes an IP address here, no name |
+| `HPH_PUBLISHED_HOST` | (unset), with `compose.traefik.yaml` `HPH_TRAEFIK_HOST` | the name people use for the dashboard, when it is neither `localhost` nor an address: without `http://` and port, several separated by a comma ([`DEPLOY_TRAEFIK.md`](DEPLOY_TRAEFIK.md#the-names-it-answers-at)) |
 | `HPH_PORT` (or `hph web --port`) | `9877` | port of the dashboard, also of the container |
 | `NEXT_PUBLIC_DTH_URL` | `http://localhost:9876`, with `compose.traefik.yaml` `http://dth.equitysi.local` | link to the dashboard of dth in the status bar, as the browser reaches it (older: `NEXT_PUBLIC_DH_URL`). It is read when the dashboard runs, also in an image that is already built |
 | `DTH_SPEC` | the source archive of `lazyquant-org/dth` | build-time only: what the Docker image installs to get `dth` (see `docs/DEPLOY_TRAEFIK.md`; older: `DATA_HARNESS_SPEC`) |
