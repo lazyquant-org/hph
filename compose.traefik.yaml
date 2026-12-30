@@ -5,6 +5,8 @@ services:
   hph-web:
     ports: !reset []
     environment:
+      # the dashboard answers at the name that Traefik routes, and at the names of the user
+      HPH_PUBLISHED_HOST: ${HPH_TRAEFIK_HOST:-hph.equitysi.local}${HPH_PUBLISHED_HOST:+,${HPH_PUBLISHED_HOST}}
       NEXT_PUBLIC_DTH_URL: ${NEXT_PUBLIC_DTH_URL:-${NEXT_PUBLIC_DH_URL:-http://dth.equitysi.local}}        # dth behind the same Traefik
     networks:
       - traefik

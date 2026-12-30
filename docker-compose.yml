@@ -20,6 +20,7 @@ services:
       NODE_ENV: production
       PORT: ${HPH_PORT:-9877}
       HPH_PORT: ${HPH_PORT:-9877}
+      HPH_PUBLISHED_HOST: ${HPH_PUBLISHED_HOST:-}        # the names it answers at besides localhost and addresses (docs/DEPLOY_TRAEFIK.md)
       HPH_NO_DAEMON: ${HPH_NO_DAEMON:-1}
       DATABASE_BACKEND: ${DATABASE_BACKEND:-sqlite}
       DATABASE_DSN: ${DATABASE_DSN:-}
