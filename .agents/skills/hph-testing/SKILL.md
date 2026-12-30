@@ -24,8 +24,12 @@ The tests need a server with pgvector and take the first of these:
 Without both they are skipped; with `HPH_REQUIRE_POSTGRES=1` that is an error.
 
 ## The logic proof
-`tests/logic/logic.json` lists the rules of the upgrade of a database (`HPH-R1`) and of `hph recheck` (`REC-1` to `REC-9`), and how each is checked. Its property tests run with the others.
-After a change to `recheck.py`, `recheck_rules.py`, `results.py` or `sqlite_backend.py`: `cd tests/logic && swe-logic-gate run --full`, when that command is installed. A rule is never weakened to get a pass.
+`tests/logic/logic.json` lists the rules of the upgrade of a database (`HPH-R1`), of `hph recheck` (`REC-1` to `REC-9`) and of the dashboard, and how each is checked. `WEB-R1` says under which names the dashboard answers, `WEB-R2` which pages get data from `/api/*`. Its property tests run with the others.
+After a change to `recheck.py`, `recheck_rules.py`, `results.py`, `sqlite_backend.py`, `webstack.py` or `web/address.mjs`: `cd tests/logic && swe-logic-gate run --full`, when that command is installed. A rule is never weakened to get a pass.
+
+## The page of the dashboard
+`tests/test_dataset_preview.py` clicks in a real browser (`tests/browser.py`) against `hph web` with an invented dth. It needs the dashboard built from these sources (`cd web && npm ci && npm run build`) and Chrome or Chromium: on `PATH`, or its path in `HPH_TEST_BROWSER`. Without one of them these tests are skipped, also in the checks on GitHub, so run them here after a change to `web/`.
+What a view makes of an answer stands in a module without imports (`web/src/lib/preview.mjs`), and its test runs everywhere in Node.
 
 ## The embedding model
 Tests use deterministic invented vectors. Those marked `real_model` load `BAAI/bge-small-en-v1.5`, from `HPH_TEST_MODEL_CACHE` when it is set; offline they are skipped, with `HPH_REQUIRE_MODEL=1` that is an error.
