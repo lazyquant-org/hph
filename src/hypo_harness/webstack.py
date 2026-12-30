@@ -6,7 +6,7 @@
 
 The dashboard is a Node process. Every one of its API routes runs `hph api <endpoint>` (the same CLI, through the warm daemon when there is one) and
 never opens the database or the data lake itself. In the Docker image the dashboard is the prebuilt standalone server; in a source checkout `web/` is
-installed and built on first use. Standard library only.
+installed and built on first use. web/address.mjs, loaded before Next.js, decides under which names it answers. Standard library only.
 """
 
 from __future__ import annotations
@@ -38,25 +38,26 @@ def _newest(path: Path, skip: tuple[str, ...]) -> float:
 
 def _node_command(host: str, port: int, dev: bool, log) -> tuple[list[str], Path]:
     web = web_dir()
+    node = ["node", "--import", (web / "address.mjs").as_uri()]      # the address rules stand before every answer of Next.js
     standalone = web / "server.js"                      # Docker image: prebuilt Next.js standalone server
     if standalone.exists() and not dev:
-        return ["node", str(standalone)], web
+        return [*node, str(standalone)], web
     if not (web / "package.json").exists():
         raise SystemExit(f"the dashboard sources are not here ({web}); run hph web from a hypo-harness checkout")
     npm = shutil.which("npm") or sys.exit("npm is needed to build the dashboard (https://nodejs.org). No Node? Use Docker: make up")
     if not (web / "node_modules" / "next").exists():
         log("hph web: installing the dashboard's dependencies (first run only) ...")
         subprocess.run([npm, "install", "--no-audit", "--no-fund"], cwd=web, check=True)
-    next_bin = str(web / "node_modules" / ".bin" / "next")
+    node.append(str(web / "node_modules" / "next" / "dist" / "bin" / "next"))
     if dev:
-        return [next_bin, "dev", "-H", host, "-p", str(port)], web
+        return [*node, "dev", "-H", host, "-p", str(port)], web
     build_id = web / ".next" / "BUILD_ID"
     stale = (not build_id.exists() or _newest(web / "src", ()) > build_id.stat().st_mtime
              or max((web / n).stat().st_mtime for n in ("package.json", "next.config.mjs")) > build_id.stat().st_mtime)
     if stale:
         log("hph web: building the dashboard (first run, or the sources changed) ...")
         subprocess.run([npm, "run", "build"], cwd=web, check=True)
-    return [next_bin, "start", "-H", host, "-p", str(port)], web
+    return [*node, "start", "-H", host, "-p", str(port)], web
 
 
 def _in_use(port: int) -> bool:
@@ -86,7 +87,7 @@ def run(host: str | None, port: int | None, dev: bool = False, log=lambda m: pri
     cmd, cwd = _node_command(host, port, dev, log)
     if _in_use(port):
         raise SystemExit(f"port {port} is already in use: choose another with HPH_PORT=<port> hph web")
-    env = {**os.environ, "HPH_BIN": hph_command(), "PORT": str(port), "HOSTNAME": host, "NODE_ENV": "development" if dev else "production"}
+    env = {**os.environ, "HPH_BIN": hph_command(), "PORT": str(port), "HOSTNAME": host, "HPH_HOST": host, "NODE_ENV": "development" if dev else "production"}
     child = subprocess.Popen(cmd, cwd=cwd, env=env)
     shown = "localhost" if host in ("0.0.0.0", "::", "") else host
     log(f"hph web: dashboard on http://{shown}:{port}" + ("" if _is_local(host) else "  (open to the network, no login: keep it on a trusted one)")
