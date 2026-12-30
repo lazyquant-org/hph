@@ -1,5 +1,5 @@
 """Who can reach the dashboard: `hph web` as a process, and the port that Docker publishes. This computer only, unless HPH_HOST opens it.
-And the link to the dashboard of dth that it shows.
+The names it answers at (all cases: tests/logic/test_address_logic.py). And the link to the dashboard of dth that it shows.
 
 127.0.0.2 stands for "another address of the computer": Linux answers on all of 127.0.0.0/8, so a server on every address answers there and one on 127.0.0.1 does not.
 """
@@ -11,6 +11,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
 import pytest
@@ -46,6 +47,7 @@ def _free_port():
 def test_hph_web_answers_on_other_addresses_only_when_it_is_opened(tmp_path, setting, option, elsewhere):
     (tmp_path / "root" / "web").mkdir(parents=True)
     (tmp_path / "root" / "web" / "server.js").write_text(SERVER)
+    shutil.copy(os.path.join(ROOT, "web", "address.mjs"), tmp_path / "root" / "web")
     port = _free_port()
     env = {"HPH_ROOT": tmp_path / "root", "HPH_PORT": port, **({"HPH_HOST": setting} if setting else {})}
     process = hph("web", *option, env=env, wait=False)
@@ -92,6 +94,50 @@ def test_behind_traefik_no_port_is_published(tmp_path):
     for settings in ({}, {"HPH_HOST": "0.0.0.0"}):
         service = _compose(tmp_path, "docker-compose.yml", "compose.traefik.yaml", **settings)
         assert not service.get("ports") and service["labels"]["traefik.http.services.hph.loadbalancer.server.port"] == "9877"
+
+
+# ------------------------------------------------------------------------------------------------ the names it answers at
+@pytest.mark.parametrize("files, settings, names", [
+    (("docker-compose.yml",), {}, ""),
+    (("docker-compose.yml",), {"HPH_PUBLISHED_HOST": "hph.example.test"}, "hph.example.test"),
+    (("docker-compose.yml", "compose.traefik.yaml"), {}, "hph.equitysi.local"),
+    (("docker-compose.yml", "compose.traefik.yaml"), {"HPH_TRAEFIK_HOST": "hph.example.test", "HPH_PUBLISHED_HOST": ""}, "hph.example.test"),
+    (("docker-compose.yml", "compose.traefik.yaml"), {"HPH_TRAEFIK_HOST": "hph.example.test", "HPH_PUBLISHED_HOST": "a.example.test,b.example.test"},
+     "hph.example.test,a.example.test,b.example.test"),
+])
+def test_docker_gives_the_names_to_the_dashboard(tmp_path, files, settings, names):
+    assert _compose(tmp_path, *files, **settings)["environment"]["HPH_PUBLISHED_HOST"] == names
+
+
+def test_the_image_starts_the_dashboard_with_the_address_rules():
+    image = open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8").read()
+    assert re.findall(r"^CMD (.*)$", image, re.M) == ['["node", "--import", "/app/web/address.mjs", "web/server.js"]']
+    assert '"./address.mjs"' in open(os.path.join(ROOT, "web", "next.config.mjs"), encoding="utf-8").read(), "the image needs the file beside its server"
+
+
+def _get(port, path, **headers):
+    """Status and body of one GET, with the headers as given."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers={k.replace("_", "-"): v for k, v in headers.items()}), timeout=60) as answer:
+            return answer.status, answer.read()
+    except urllib.error.HTTPError as refused:
+        return refused.code, refused.read()
+
+
+ROUTES = ("/api/healthz", "/api/status", "/api/hypotheses", "/api/hypothesis?id=1", "/api/history?id=1", "/api/search?q=momentum", "/api/datasets", "/api/dataset-preview?table=t",
+          "/api/reports", "/api/pdf?path=researches/res_001/main.pdf", "/", "/nowhere", "/favicon.ico")
+
+
+def _answers_at_its_names(port, names):
+    """Every route of a running dashboard follows the rules, and its pages open from a link."""
+    for path in ROUTES:
+        status, said = _get(port, path, Host=f"other.example.test:{port}")
+        assert status == 403 and b"HPH_PUBLISHED_HOST" in said, path
+    for name in (f"localhost:{port}", f"127.0.0.1:{port}", "10.1.2.3", *names):
+        assert _get(port, "/api/healthz", Host=name)[0] == 200, name
+        assert _get(port, "/", Host=name)[0] == 200, name
+    page = {"Sec_Fetch_Site": "cross-site", "Origin": "http://localhost:1"}
+    assert [_get(port, path, **page)[0] for path in ("/", "/api/status", "/api/pdf?path=x")] == [200, 403, 403]
 
 
 # ------------------------------------------------------------------------------------------------ the link to the dashboard of dth
@@ -146,8 +192,20 @@ def test_the_status_route_of_hph_web_gives_the_link_to_dth(built_dashboard, sett
         process.communicate(timeout=20)
 
 
+def test_hph_web_answers_at_its_names_on_every_route(built_dashboard):
+    port = _free_port()
+    path = os.path.dirname(sys.executable) + os.pathsep + os.environ["PATH"]
+    process = hph("web", "--host", "localhost", env={"HPH_ROOT": built_dashboard, "HPH_PORT": port, "PATH": path, "HPH_PUBLISHED_HOST": "a.example.test, b.example.test"}, wait=False)
+    try:
+        _status(port, lambda: process.poll() is None)
+        _answers_at_its_names(port, ("a.example.test", f"b.example.test:{port}"))
+    finally:
+        process.terminate()
+        process.communicate(timeout=20)
+
+
 @pytest.mark.skipif(not os.environ.get("HPH_TEST_IMAGE"), reason="HPH_TEST_IMAGE names no image of this checkout (docker build -t <name> .)")
-@pytest.mark.parametrize("setting, url", [((), LINK), (("-e", "NEXT_PUBLIC_DTH_URL=http://dth.example.test"), "http://dth.example.test")])
+@pytest.mark.parametrize("setting, url", [((), LINK), (("-e", "NEXT_PUBLIC_DTH_URL=http://dth.example.test", "-e", "HPH_PUBLISHED_HOST=a.example.test"), "http://dth.example.test")])
 def test_the_status_route_of_the_container_gives_the_link_to_dth(setting, url):
     """The setting wins in an image that is already built: nothing of it is fixed at build time."""
     def docker(*words):
@@ -157,6 +215,7 @@ def test_the_status_route_of_the_container_gives_the_link_to_dth(setting, url):
     try:
         port = docker("port", box, "9877").rsplit(":", 1)[1]
         assert _status(port, lambda: docker("inspect", "-f", "{{.State.Running}}", box) == "true")["dth_url"] == url
+        _answers_at_its_names(port, ("a.example.test",) if setting else ())
     finally:
         docker("rm", "-f", box)
 
