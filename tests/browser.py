@@ -1,6 +1,7 @@
 """A real browser for the tests of the dashboard: Chrome or Chromium of this computer, headless, with a profile of its own.
 
 It is driven over a pair of pipes (`--remote-debugging-pipe`: JSON messages that end with a zero byte), so no package is needed and no port is opened.
+It reaches 127.0.0.1 only: every other name is unknown to it.
 """
 import json
 import os
@@ -31,7 +32,7 @@ class Browser:
         self._from, for_us = os.pipe()
         self._process = subprocess.Popen(
             [sys.executable, "-c", LAUNCH, str(for_browser), str(for_us), program, "--headless", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--no-first-run",
-             "--disable-background-networking", "--disable-component-update", "--window-size=1280,900", f"--user-data-dir={profile}", "--remote-debugging-pipe", "about:blank"],
+             "--disable-background-networking", "--disable-component-update", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", "--window-size=1280,900", f"--user-data-dir={profile}", "--remote-debugging-pipe", "about:blank"],
             pass_fds=(for_browser, for_us), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.close(for_browser)
         os.close(for_us)
