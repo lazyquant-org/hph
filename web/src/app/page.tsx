@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { readPreview } from '../lib/preview.mjs';
 
 interface Hypothesis {
   id: number;
@@ -39,11 +40,10 @@ interface Report {
   updated: string;
 }
 
-interface Preview {
+/** The table that somebody clicked, and what came back for it. */
+interface Opened {
   table: string;
-  total: number | null;
-  columns: string[];
-  rows: Record<string, unknown>[] | unknown[][];
+  answer?: { data?: unknown; error?: string };
 }
 
 interface Status {
@@ -144,6 +144,31 @@ function ResultsOverTime({ id, onPdf }: { id: number; onPdf: (path: string) => v
   );
 }
 
+/** The first rows of one table, or why there are none. */
+function TablePreview({ table, answer }: Opened) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.scrollIntoView({ block: 'nearest' }); }, [answer]);
+
+  const preview = answer && !answer.error ? readPreview(answer.data) : null;
+  const error = answer && (answer.error || (!preview && 'the page cannot read this answer'));
+  return (
+    <div ref={box} style={{ marginTop: 20 }}>
+      <h3 style={{ color: 'var(--text-heading)', marginBottom: 8 }}>{table} {preview && preview.total !== null && `(${preview.total} rows)`}</h3>
+      {!answer && <p className="hint">Loading the first rows…</p>}
+      {error && <div className="err">No preview of {table}: {error}</div>}
+      {preview && (
+        <div className="scroll">
+          <table className="t">
+            <thead><tr>{preview.columns.map((c) => <th key={c.name} title={c.type}>{c.name}{c.type && <small>{c.type}</small>}</th>)}</tr></thead>
+            <tbody>{preview.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      )}
+      {preview && preview.rows.length === 0 && <p className="hint">This table has no rows.</p>}
+    </div>
+  );
+}
+
 export default function HomePage() {
   const [tab, setTab] = useState<Tab>('hypotheses');
   const [status, setStatus] = useState<Status | null>(null);
@@ -154,7 +179,7 @@ export default function HomePage() {
   const [tables, setTables] = useState<Table[]>([]);
   const [tablesError, setTablesError] = useState('');
   const [domainFilter, setDomainFilter] = useState('');
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [pdf, setPdf] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -188,11 +213,11 @@ export default function HomePage() {
     });
   }, [load]);
 
-  const openPreview = async (id: string) => {
-    setPreview(null);
-    const r = await getJson<Preview>(`/api/dataset-preview?table=${encodeURIComponent(id)}&limit=20`);
-    if (r.data) setPreview(r.data);
-    else setTablesError(r.error || 'preview failed');
+  const openPreview = async (table: string) => {
+    const click: Opened = { table };
+    setOpened(click);
+    const answer = await getJson(`/api/dataset-preview?table=${encodeURIComponent(table)}&limit=20`);
+    setOpened((now) => (now === click ? { table, answer } : now));      // a slow answer never replaces that of a later click
   };
 
   const domains = Array.from(new Set(tables.map((t) => t.domain).filter(Boolean))) as string[];
@@ -304,25 +329,7 @@ export default function HomePage() {
               </tbody>
             </table>
           </div>
-          {preview && (
-            <div style={{ marginTop: 20 }}>
-              <h3 style={{ color: 'var(--text-heading)', marginBottom: 8 }}>{preview.table} {preview.total !== null && `(${preview.total} rows)`}</h3>
-              <div className="scroll">
-                <table className="t">
-                  <thead><tr>{preview.columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
-                  <tbody>
-                    {preview.rows.map((r, i) => (
-                      <tr key={i}>
-                        {preview.columns.map((c, j) => (
-                          <td key={c}>{fmt(Array.isArray(r) ? r[j] : (r as Record<string, unknown>)[c])}</td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+          {opened && <TablePreview {...opened} />}
         </section>
       )}
 
